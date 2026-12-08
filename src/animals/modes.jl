@@ -10,6 +10,26 @@ has(o::AbstractDEBAnimal, t::Union{AbstractTransition,AbstractLifeStage,Sex}) = 
 temperatureresponse(model::AbstractDEBAnimal) = model.temperatureresponse
 
 """
+    AbstractConvention
+
+How quantities are computed where MATLAB DEBtool is internally inconsistent.
+"""
+abstract type AbstractConvention end
+"""
+    Consistent <: AbstractConvention
+
+Compute all quantities consistently. The default.
+"""
+struct Consistent <: AbstractConvention end
+"""
+    MatlabCompatible <: AbstractConvention
+
+Reproduce MATLAB DEBtool add-my-pet predictions, including its inconsistencies:
+- male scaled maturities use the female `{p_Am}`.
+"""
+struct MatlabCompatible <: AbstractConvention end
+
+"""
     DEBAnimal
 
 Animal object specifies lifestages, temperature response,
@@ -17,15 +37,17 @@ reproduction and other animal traits and structure.
 
 Model behaviour follows from the structure of the `lifecycle`.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse} <: AbstractDEBOrganism
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention} <: AbstractDEBOrganism
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
+    convention::C = Consistent()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
 end
 
 lifecycle(model::DEBAnimal) = model.lifecycle
+convention(model::DEBAnimal) = model.convention
 lifestates(model::DEBAnimal) = lifestages(lifecycle(model))
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # reproduction(model::DEBAnimal) = model.reproduction

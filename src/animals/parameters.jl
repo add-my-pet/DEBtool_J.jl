@@ -30,7 +30,7 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
     p.f > 1 && return false, KappaGreaterThan1 # This seems wrong
     count(x -> x >= oneunit(x), larger_than_one_pars) > 0 && return false, KappaGreaterThan1
     c.κ_G >= 1 && return false, GrowthEfficiencyGreaterThan1
-    c.k * c.v_Hp >= p.f * (p.f - c.l_T)^2 && return false, CantReachPuberty
+    c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2 && return false, CantReachPuberty
 
     # TODO do this check elsewhere its expensive
     # if !reach_birth(c.g, c.k, c.v_Hb, p.f) # constraint required for reaching birth
@@ -157,64 +157,21 @@ function compound_parameters(model::DEBAnimal, p::NamedTuple)
     ]
     K = J_X_Am / p.F_m               # c-mol X/l, half-saturation coefficient
 
-    compound_pars = (;
+    maturity_scale = g^2 * k_M^3 / ((1 - p.κ) * p_Am * p.v^2) # 1/J, converts maturity E_H to scaled maturity v_H
+
+    return (;
         p_Am, n_O, n_M,
         w_X, w_V, w_E, w_P,
         M_V, y_V_E, y_E_V, k_M, k, E_m, m_Em, g, L_m, L_T, l_T, ω, J_E_Am,
         J_E_M, J_E_T, j_E_M, j_E_J, κ_G, E_V,
         y_E_X, y_X_E, p_Xm, J_X_Am, y_P_X, y_X_P, y_P_E, eta_XA, eta_PA, eta_VG, eta_O, K,
+        maturity_scale,
     )
-
-    # Added for generality, not in matlab debtool
-    compound_pars = merge(compound_pars, (; del_M=1.0))
-
-
-    return _add_pars(p, compound_pars)
 end
 
-# This is ugly
-@generated function _add_pars(p::NamedTuple{P}, compound_pars) where P
-    # add the Scaled maturity levels:
-    parnames = string.(collect(P))
-    matLev = parnames[findall(x -> x == "E_H", first.(parnames, 3))]
-    matInd = replace.(matLev, "E_H" => "")
-    mat_H = replace.(matLev, "E_" => "M_")
-    mat_U = replace.(matLev, "E_" => "U_")
-    mat_u = replace.(matLev, "E_" => "u_")
-    mat_V = replace.(matLev, "E_" => "V_")
-    mat_v = replace.(matLev, "E_" => "v_")
+# Scaled maturity `v_H` from maturity `E_H`
+scaled_maturity(E_H, par) = E_H * par.maturity_scale
 
-    blocks = map(1:length(matInd)) do i
-        stri = matInd[i]
-        quote
-            # TODO explain all of these
-            M_Hx = getproperty(p, $(QuoteNode(Symbol("E_H" * stri)))) / mu_E
-            M_Hx_nt = NamedTuple{($(QuoteNode(Symbol(mat_H[i]))),)}((M_Hx,))
-            U_Hx = getproperty(p, $(QuoteNode(Symbol("E_H" * stri)))) / p_Am
-            U_Hx_nt = NamedTuple{($(QuoteNode(Symbol(mat_U[i]))),)}((U_Hx,))
-            V_Hx = getproperty(U_Hx_nt, $(QuoteNode(Symbol("U_H" * stri)))) / (1 - κ)
-            V_Hx_nt = NamedTuple{($(QuoteNode(Symbol(mat_V[i]))),)}((V_Hx,))
-            v_Hx = getproperty(V_Hx_nt, $(QuoteNode(Symbol("V_H" * stri)))) * g^2 * k_M^3 / v^2
-            v_Hx_nt = NamedTuple{($(QuoteNode(Symbol(mat_v[i]))),)}((v_Hx,))
-            u_Hx = getproperty(U_Hx_nt, $(QuoteNode(Symbol("U_H" * stri)))) * g^2 * k_M^3 / v^2
-            u_Hx_nt = NamedTuple{($(QuoteNode(Symbol(mat_u[i]))),)}((u_Hx,))
-            compound_pars = merge(compound_pars, M_Hx_nt, U_Hx_nt, v_Hx_nt, u_Hx_nt)
-        end
-
-        #compound_pars.(['M_H', stri]) = p.(['E_H', stri])/ p.mu_E;                 # mmol, maturity at level i
-        #compound_pars.(['U_H', stri]) = p.(['E_H', stri])/ p_Am;                   # cm^2 d, scaled maturity at level i
-        #compound_pars.(['V_H', stri]) = compound_pars.(['U_H', stri])/ (1 - p.κ);         # cm^2 d, scaled maturity at level i
-        #compound_pars.(['v_H', stri]) = compound_pars.(['V_H', stri]) * g^2 * k_M^3/ p.v^2; # -, scaled maturity density at level i
-        #compound_pars.(['u_H', stri]) = compound_pars.(['U_H', stri]) * g^2 * k_M^3/ p.v^2; # -, scaled maturity density at level i 
-    end
-    blocks = Expr(:block, blocks...)
-    return quote
-        (; v, κ, mu_E) = p
-        (; g, p_Am, k_M) = compound_pars
-        $blocks
-        return compound_pars
-    end
-end
 
 """
     all_parameters(model::DEBAnimal, primary_par)
@@ -224,22 +181,26 @@ the parameters used by estimation and simulation.
 """
 function all_parameters(model::DEBAnimal, primary_par)
     par = merge(compound_parameters(model, primary_par), primary_par)
-    return merge(par, (; male=male_parameters(lifecycle(model), par)))
+    return merge(par, (; male=male_parameters(convention(model), lifecycle(model), par)))
 end
 
 # Male parameters are only needed for lifecycles with dimorphic transitions
-male_parameters(lc::LifeCycle, par) = _male_parameters(par, values(transitions(lc))...)
-_male_parameters(par) = (;)
-_male_parameters(par, ::Dimorphic, rest...) = male_parameters(par)
-_male_parameters(par, ::Any, rest...) = _male_parameters(par, rest...)
+male_parameters(c::AbstractConvention, lc::LifeCycle, par) = _male_parameters(c, par, values(transitions(lc))...)
+_male_parameters(c, par) = (;)
+_male_parameters(c, par, ::Dimorphic, rest...) = male_parameters(c, par)
+_male_parameters(c, par, ::Any, rest...) = _male_parameters(c, par, rest...)
 
-function male_parameters(par)
-    (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V, E_Hpm, v_Hpm) = par
+function male_parameters(c::AbstractConvention, par)
+    (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V, E_Hpm) = par
     p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
     E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
     g = E_G / (κ * E_m)              # -, energy investment ratio
     m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
     ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
     L_m = v / k_M / g                # cm, max struct length
-    return (; z=z_m, ω, g, L_m, E_Hp=E_Hpm, v_Hp=v_Hpm)
+    male = (; z=z_m, p_Am, E_m, g, m_Em, ω, L_m, E_Hp=E_Hpm)
+    return merge(male, male_maturity_scale(c, male, par))
 end
+male_maturity_scale(::Consistent, male, par) =
+    (; maturity_scale=male.g^2 * par.k_M^3 / ((1 - par.κ) * male.p_Am * par.v^2))
+male_maturity_scale(::MatlabCompatible, male, par) = (;)

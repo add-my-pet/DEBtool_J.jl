@@ -7,7 +7,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     predictions = EstimationFields(
         timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, tr, par, transitions, data.timesincefertilisation, tc),
         timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, tr, par, transitions, data.timesincebirth, tc),
-        length = isnothing(data.length) ? nothing : map(x -> transitions[x].derived.Lw, data.length),
+        length = isnothing(data.length) ? nothing : map(x -> transitions[x].derived.L / par.del_M, data.length),
         wetweight = isnothing(data.wetweight) ? nothing : map(x -> transitions[x].derived.Ww, data.wetweight),
         gestation = isnothing(data.gestation) ? nothing : gestation(par, transitions[Birth()].τ, tc),
         # Only calculate reproduction when needed
@@ -74,8 +74,8 @@ predict_variate(dependent::Male, independent::Time, e::AbstractEstimator, o::DEB
     predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), transition_state[Male()], TC)
 function predict_variate(dependent::Length, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
-    Lw_b = transition_state[Birth()].derived.Lw
-    Lw_i = transition_state[Ultimate()].derived.Lw
+    Lw_b = transition_state[Birth()].derived.L / pars.del_M
+    Lw_i = transition_state[Ultimate()].derived.L / pars.del_M
     # TODO explain these equations
     rT_B = TC * k_M / 3 / (oneunit(f) + f / g)
     Lw = Lw_i .- (Lw_i .- Lw_b) .* exp.(-rT_B .* independent.val)

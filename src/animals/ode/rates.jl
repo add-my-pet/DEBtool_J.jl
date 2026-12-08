@@ -37,13 +37,7 @@ maturity_threshold(::Weaning, par) = par.E_Hx
 maturity_threshold(::Completion{V1Morph}, par) = par.E_Hj
 maturity_threshold(::Puberty, par) = par.E_Hp
 maturity_threshold(::Emergence, par) = par.E_He
-scaled_maturity_threshold(::Birth, par) = par.v_Hb
-scaled_maturity_threshold(::Onset{V1Morph}, par) = par.v_Hs
-scaled_maturity_threshold(::Onset{Metamorphosis}, par) = par.v_Hs
-scaled_maturity_threshold(::Weaning, par) = par.v_Hx
-scaled_maturity_threshold(::Completion{V1Morph}, par) = par.v_Hj
-scaled_maturity_threshold(::Puberty, par) = par.v_Hp
-scaled_maturity_threshold(::Emergence, par) = par.v_He
+scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par), par)
 
 # Duration of a metamorphosis stage
 stage_duration(::Metamorphosis, par) = par.t_sj

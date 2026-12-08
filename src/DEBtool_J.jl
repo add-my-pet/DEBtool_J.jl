@@ -31,6 +31,7 @@ export AtTemperature, Weighted
 export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
+export Consistent, MatlabCompatible
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal

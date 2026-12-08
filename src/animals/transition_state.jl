@@ -109,7 +109,8 @@ function compute_transition_state(
     stage::Embryo{Isomorph}, at::Birth, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    (; f, g, v_Hb) = pars
+    (; f, g) = pars
+    v_Hb = scaled_maturity_threshold(at, pars)
     (; τ, l, info) = scaled_age(at, pars, f)
     # Reserve density at birth equals that of the mother
     state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0, aging=())
@@ -122,7 +123,8 @@ function compute_transition_state(
     stage::Juvenile{Isomorph,Feeding}, at::Puberty, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Birth
 )
-    (; l_T, g, f, v_Hp) = pars
+    (; l_T, g, f) = pars
+    v_Hp = scaled_maturity_threshold(at, pars)
     s = previous.val.state
     scaled_reserve_density(s, g) ≈ f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
     ρ_B = 1 / (3 * (1 + f / g))
@@ -151,28 +153,26 @@ function compute_transition_state(
 end
 
 function ultimate_state(l, s_M, e::AbstractEstimator, pars, trans::Transitions)
-    (; f, L_m, del_M, ω, h_a, k_M) = pars
+    (; f, L_m, ω, h_a, k_M) = pars
     l_b = trans[Birth()].state.l
     τ_b = trans[Birth()].τ
     L = L_m * l                    # cm, ultimate structural length at f
-    Lw = L / del_M                 # cm, ultimate plastron length
     Ww = wet_weight(L, f, ω)
     # TODO this merge is awful fix and explain scaling of h_a
     pars_tm = merge(pars, (; h_a=h_a / k_M^2))
     (; τ) = scaled_mean_age(Ultimate(), e, pars_tm, l_b) # -, scaled mean life span at T_ref
     a = τ / k_M
     t = (τ - τ_b) / k_M               # d, time since birth at puberty
-    return Ultimate((; state=(; l, s_M), τ, derived=(; l, L, Lw, Ww, t, a)))
+    return Ultimate((; state=(; l, s_M), τ, derived=(; l, L, Ww, t, a)))
 end
 
 function metrics(l, τ, τ_b, pars)
-    (; f, L_m, del_M, k_M, ω) = pars
+    (; f, L_m, k_M, ω) = pars
     t = (τ - τ_b) / k_M               # d, time since birth at puberty
     L = L_m * l                       # cm, structural length at puberty
-    Lw = L / del_M                    # cm, plastron length at puberty
     Ww = wet_weight(L, f, ω)
     a = τ / k_M # TODO is this correct
-    return (; t, l, L, Lw, Ww, τ, a)
+    return (; t, l, L, Ww, τ, a)
 end
 
 wet_weight(L, f, ω) = L^3 * (oneunit(f) + f * ω) # transition wet weight

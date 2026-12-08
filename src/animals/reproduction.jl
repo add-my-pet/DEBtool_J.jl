@@ -13,7 +13,8 @@ end
 function compute_reproduction_rate(
     first_stage::AbstractLifeStage, adult::Adult, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions
 )
-    (; κ, κ_R, k_J, U_Hp) = p
+    (; κ, κ_R, k_J, E_Hp, p_Am) = p
+    U_Hp = E_Hp / p_Am # cm^2 d, scaled maturity at puberty
     (; UE0) = initial_scaled_reserve(first_stage, p, trans[Birth()].state.l)
     SC = scaled_mobilisation(morph(adult), p, trans[Ultimate()])
     SR = (1 - κ) * SC - k_J * U_Hp
