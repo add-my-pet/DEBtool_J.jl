@@ -112,6 +112,17 @@ function d_sim(state, stage::Foetus, metabolism::DEBAnimal, me, t)
     return (; E=dE, L=dL, E_H=dE_H, E_R=zero(dE), s_M=zero(dL / L))
 end
 
+# Callbacks for environment, behavior and metabolism are combined
+function event_callback(stage, tr::AbstractTransition, mbe::MetabolismBehaviorEnvironment, trans, start, template)
+    CallbackSet(
+        event_callback(stage, tr, mbe.environment, template),
+        event_callback(stage, tr, mbe.behavior, template),
+        transition_callback(stage, tr, mbe.par, trans, start, template),
+    )
+end
+event_callback(stage, tr::AbstractTransition, ::AbstractEnvironment, template) = CallbackSet()
+event_callback(stage, tr::AbstractTransition, ::AbstractBehavior, template) = CallbackSet()
+
 # Callback ending a life stage in the simulation
 function transition_callback(stage, tr::AbstractTransition, par, trans, start, template)
     condition = end_condition(stage, tr, par, trans, start)
