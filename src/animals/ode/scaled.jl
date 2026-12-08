@@ -3,55 +3,67 @@
 #
 # State variables:
 # - `v_H`: scaled maturity
-# - `e`: scaled reserve density
+# - `u_E`: scaled reserve, `e * l^3 / g`
 # - `l`: scaled structural length
 # - `s_M`: acceleration factor, multiplies {p_Am} and v
+# - `v_R`: scaled reproduction buffer, scaled as `v_H`
 # - `aging`: aging state, or `()` when not tracked
 const FERTILISATION_SCALED_LENGTH = 1e-20
 
-init_scaled_state(::AbstractLifeStage) = nothing
-init_scaled_state(::Foetus) = (v_H=1e-20, e=1.0, l=FERTILISATION_SCALED_LENGTH, s_M=1.0, aging=())
+init_scaled_state(::AbstractLifeStage, par) = nothing
+function init_scaled_state(::Foetus, par)
+    l = FERTILISATION_SCALED_LENGTH
+    # Reserve density is held at 1 by the mother
+    return (v_H=1e-20, u_E=l^3 / par.g, l, s_M=1.0, v_R=0.0, aging=())
+end
+
+scaled_reserve_density(state, g) = g * state.u_E / state.l^3
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
 function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start development
     par = stage.val.par
-    (; v_H, e, l) = state
+    (; v_H, l) = state
     (; g, k) = par
     f = foetal_supply(par) * stage_food(stage, getattime(stage.val.environment, :food, τ)) # -, scaled functional response
 
     dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
+    du_E = 3 * l^2 * dl / g             # d/d τ u_E
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
-    return (; v_H=dv_H, e=zero(e), l=dl, s_M=zero(state.s_M), aging=d_scaled_aging(state, stage, τ))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=d_scaled_aging(state, stage, τ))
 end
 function d_scaled(state, stage::AbstractLifeStage, τ)
     par = stage.val.par
     (; g, k, l_T) = par
-    (; v_H, e, l) = state
+    (; v_H, u_E, l) = state
 
     f = stage_food(stage, getattime(stage.val.environment, :food, τ))
 
+    e = scaled_reserve_density(state, g)
     s_M = acceleration(morph(stage), state)
     ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g)) # -, scaled specific growth rate
-    de = (f - e) * g * s_M / l # d/d τ e
+    mobilisation = u_E * (g * s_M / l - ρ)
+    du_E = f * s_M * l^2 - mobilisation # d/d τ u_E
     dl = l * ρ / 3 # d/d τ l
     ds_M = d_acceleration(morph(stage), state.s_M, ρ) # d/d τ s_M
-    dv_H = to_maturity(stage, e * l^3 * (s_M / l - ρ / g) - k * v_H) # d/d τ v_H
+    dv_H = to_maturity(stage, mobilisation - k * v_H) # d/d τ v_H
+    dv_R = to_reproduction(stage, mobilisation - k * v_H) # d/d τ v_R
 
-    return (; v_H=dv_H, e=de, l=dl, s_M=ds_M, aging=d_scaled_aging(state, stage, τ))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state, stage, τ))
 end
 
-scaled_transition_callback(tr::AbstractTransition, model, template) = 
-    ContinuousCallback(scaled_transition_event(tr, model, template), terminate!)
+function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, start, template)
+    condition = scaled_end_condition(stage, tr, pars, trans, start)
+    event = CallbackReconstructor(template) do u, t, i
+        distance(condition, u)
+    end
+    return ContinuousCallback(event, terminate!)
+end
 # Death is a discrete event? Maybe it should be continuous on a vector?
-scaled_transition_callback(tr::Ultimate, model, template) = 
-    DiscreteCallback(scaled_transition_event(tr, model, template), terminate!)
-
-# Events - based on v_H
-scaled_transition_event(tr::AbstractTransition, model, template) = CallbackReconstructor(template) do u, t, i
-    scaled_maturity_threshold(tr, i.p.val.par) - u.v_H
-end
-scaled_transition_event(::Ultimate, model, template) = CallbackReconstructor(template) do u, t, i
-    u.aging.S > 1e-6
+function scaled_transition_callback(stage, tr::Ultimate, pars, trans, start, template)
+    event = CallbackReconstructor(template) do u, t, i
+        u.aging.S > 1e-6
+    end
+    return DiscreteCallback(event, terminate!)
 end
 
 """

@@ -41,7 +41,7 @@ par = (;
     s_5 = Param(2.891; units=nothing, label = "stress at instar 5: L_5^2/ L_4^2"), 
 )
 
-organism = hex_animal(5;
+organism = hex_animal(6;
     temperatureresponse=LowAndHighTorporResponse(),
 )
 

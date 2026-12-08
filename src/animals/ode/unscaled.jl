@@ -33,9 +33,11 @@ function initial_state(stage::Embryo, par)
     return (; E=E_0, L, E_H=0.0u"J", E_R=0.0u"J", s_M=1.0)
 end
 function initial_state(stage::Foetus, par)
-    (; e, l, s_M) = init_scaled_state(stage)
-    L = l * par.L_m
-    return (; E=e * par.E_m * L^3, L, E_H=0.0u"J", E_R=0.0u"J", s_M)
+    (; g, E_m, L_m) = par
+    s = init_scaled_state(stage, par)
+    L = s.l * L_m
+    E = scaled_reserve_density(s, g) * E_m * L^3
+    return (; E, L, E_H=0.0u"J", E_R=0.0u"J", s_M=s.s_M)
 end
 
 # Integrate environment, behavior and metabolism
@@ -72,7 +74,7 @@ d_sim(state, b::AbstractEnvironment, t) = state
 # E_G    J/cm^3, volume-specific costs of structure
 function d_sim(state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
     (; environment, par) = me
-    (; p_Am, v, p_M, k_J, κ, κ_G, E_G, E_Hp) = par
+    (; p_Am, v, p_M, k_J, κ, κ_G, E_G) = par
     (; E, L, E_H) = state
     TC = getattime(environment, :tempcorrection, t) # -, temperature correction at t
     f = stage_food(stage, getattime(environment, :food, t)) # -, scaled functional response at t
@@ -89,8 +91,9 @@ function d_sim(state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
     dE = pA - pC # J/d, change in reserve
     dL = r * L / 3 # cm/d, change in length
     ds_M = d_acceleration(morph(stage), state.s_M, r) # 1/d, change in acceleration
+    # Maturity is fixed while reproducing, but is still maintained
     dE_H = to_maturity(stage, (1 - κ) * pC - kT_J * E_H) # J/d, change in maturity
-    dE_R = to_reproduction(stage, (1 - κ) * pC - kT_J * E_Hp) # J/d, change in reproduction buffer
+    dE_R = to_reproduction(stage, (1 - κ) * pC - kT_J * E_H) # J/d, change in reproduction buffer
     return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
 end
 # A foetus grows with reserve density held at its maximum by the mother
@@ -109,24 +112,13 @@ function d_sim(state, stage::Foetus, metabolism::DEBAnimal, me, t)
     return (; E=dE, L=dL, E_H=dE_H, E_R=zero(dE), s_M=zero(dL / L))
 end
 
-# Callbacks for metabolism, behavior and environment are combined
-function event_callback(tr::AbstractTransition, mbe::MetabolismBehaviorEnvironment, template)
-    CallbackSet(
-        event_callback(tr, mbe.environment, template),
-        event_callback(tr, mbe.behavior, template),
-        event_callback(tr, mbe.metabolism, template),
-    )
+# Callback ending a life stage in the simulation
+function transition_callback(stage, tr::AbstractTransition, par, trans, start, template)
+    condition = end_condition(stage, tr, par, trans, start)
+    event = CallbackReconstructor(template) do u, t, i
+        distance(condition, u.metabolism)
+    end
+    return ContinuousCallback(event, terminate!)
 end
-event_callback(::AbstractTransition, o::AbstractEnvironment, template) = CallbackSet()
-event_callback(::AbstractTransition, o::AbstractBehavior, template) = CallbackSet()
-event_callback(tr::AbstractTransition, o::DEBAnimal, template) = transition_callback(tr, o, template)
-
-transition_callback(tr::AbstractTransition, model, template) =
-    ContinuousCallback(transition_event(tr, model, template), terminate!)
-
-transition_event(tr::AbstractTransition, model, template) = CallbackReconstructor(template) do u, t, i
-    ustrip(maturity_threshold(tr, i.p.val.par) - u.metabolism.E_H)
-end
-transition_event(::Ultimate, model, template) = CallbackReconstructor(template) do u, t, i
-    1.0 # Just run forever
-end
+# Run forever
+transition_callback(stage, tr::Ultimate, par, trans, start, template) = CallbackSet()

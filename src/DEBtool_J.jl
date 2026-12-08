@@ -23,14 +23,14 @@ export Simulator
 export DEBAnimal
 export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
 export LifeCycle, LifeStages, Transitions, Dimorphic
-export Fertilisation, Birth, MaturityLevel, Weaning, Metamorphosis, Puberty, Maturity, Ultimate, Moult, Emergence
+export Fertilisation, Birth, MaturityLevel, Weaning, Metamorphosis, Puberty, Maturity, Ultimate, Moult, Pupation, Emergence
 export Embryo, Foetus, Baby, Juvenile, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
 export AtTemperature, Weighted
 export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
-export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding
+export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal

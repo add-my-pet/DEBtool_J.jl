@@ -47,6 +47,25 @@ Specifies that an `AbstractLifeStage` does not feed.
 struct NoFeeding <: AbstractFeeding end
 
 """
+    AbstractAllocation
+
+Abstract supertype for the allocation of the `1 - κ` fraction of mobilised reserve.
+"""
+abstract type AbstractAllocation end
+"""
+    Maturing <: AbstractAllocation
+
+Allocation to maturity, ending at a maturity threshold.
+"""
+struct Maturing <: AbstractAllocation end
+"""
+    Reproducing <: AbstractAllocation
+
+Allocation to the reproduction buffer, ending at a buffer density threshold.
+"""
+struct Reproducing <: AbstractAllocation end
+
+"""
     AbstractLifeStage
 
 Abstract supertype for organism life stages.
@@ -154,17 +173,28 @@ struct Imago{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
 """
-    Instar{N} <: AbstractLifeStageFeeding
-    Instar{N}(; morph)
+    Instar{N,Morph,Allocation} <: AbstractLifeStageFeeding
+    Instar{N,Morph,Allocation}([val])
 
 A numbered lifestage for insect instars.
+`Allocation` is `Maturing` or `Reproducing`, and has no default.
 """
-struct Instar{N,M,T} <: AbstractLifeStageFeeding{M,T}
+struct Instar{N,M,A<:AbstractAllocation,T} <: AbstractLifeStageFeeding{M,T}
     val::T
 end
-Instar{N,M}(val=nothing) where {N,M} = Instar{N,M}(val)
+Instar{N,M,A}(val::T=nothing) where {N,M,A,T} = Instar{N,M,A,T}(val)
 
-ConstructionBase.constructorof(::Type{<:Instar{N,M}}) where {N,M} = Instar{N}
+ConstructionBase.constructorof(::Type{<:Instar{N,M,A}}) where {N,M,A} = Instar{N,M,A}
+
+"""
+    allocation(stage::AbstractLifeStage)
+
+Where the `1 - κ` fraction of mobilised reserve goes in a life stage:
+`Maturing()` or `Reproducing()`. Only `Instar` stages can be either.
+"""
+allocation(::AbstractLifeStage) = Maturing()
+allocation(::Union{Adult,Imago}) = Reproducing()
+allocation(::Instar{<:Any,<:Any,A}) where A = A()
 
 # TODO put this in a better place
 struct Gestation{T}
@@ -271,6 +301,17 @@ struct Moult{N,T} <: AbstractTransition{T}
     val::T
 end
 Moult{N}(val::V=nothing) where {N,V} = Moult{N,V}(val)
+
+"""
+    Pupation <: AbstractTransition
+
+    Pupation([val])
+
+Transition of an insect larva to a `Pupa`.
+"""
+struct Pupation{T} <: AbstractTransition{T}
+    val::T
+end
 
 """
     Emergence <: AbstractTransition

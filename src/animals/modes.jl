@@ -103,18 +103,37 @@ asj_animal(;
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
-# TODO insect lifecycles
-hax_animal(; kw...) = DEBAnimal(; kw...)
+# Insects: the imago does not grow or feed, and reproduces from the buffer
+hep_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Instar{1,V1Morph,Maturing}() => Puberty(),
+        Instar{2,Accelerated{Isomorph},Reproducing}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+hax_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Instar{1,V1Morph,Maturing}() => Puberty(),
+        Instar{2,Accelerated{Isomorph},Reproducing}() => Pupation(),
+        Pupa{Accelerated{Isomorph}}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+# The larva reproduces from birth, with `N` instars
 hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
 hex_animal(::Val{N};
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        ntuple(Val{N}()) do n
-            Instar{n}() => Moult{n}()
+        ntuple(Val{N-1}()) do n
+            Instar{n,V1Morph,Reproducing}() => Moult{n}()
         end...,
-        Juvenile() => Metamorphosis(),
-        Imago(NoFeeding()) => Ultimate(),
+        Instar{N,V1Morph,Reproducing}() => Pupation(),
+        Pupa{Accelerated{Isomorph}}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
     ),
     kw...
-) where N = DEBAnimal(; kw..., lifecycle)
-hep_animal(; kw...) = DEBAnimal(; kw...)
+) where N = DEBAnimal(; lifecycle, kw...)

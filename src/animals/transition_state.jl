@@ -13,7 +13,7 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
-    init = (Fertilisation((; state=init_scaled_state(first_stage(lifecycle)), τ=0.0)),)
+    init = (Fertilisation((; state=init_scaled_state(first_stage(lifecycle), pars), τ=0.0)),)
     states = _fold_transitions(e, o, pars, init, values(lifecycle)...)
     # Remove the init state
     return Transitions(Base.tail(states)...)
@@ -68,8 +68,9 @@ compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimat
 rescale_to_male(t::AbstractTransition, s) =
     rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))
 _rescale_state(::Nothing, s) = nothing
+# Lengths scale with s = z / z_m, energies with s^3
 _rescale_state(st::NamedTuple, s) =
-    merge(st, (; l=st.l * s), haskey(st, :e) ? (; e=st.e * s) : (;))
+    merge(st, (; v_H=st.v_H * s^3, u_E=st.u_E * s^3, l=st.l * s, v_R=st.v_R * s^3))
 ###############################################################################################################
 # Any stage => transition is solved with the scaled ODE, unless a closed form method exists for its structure
 compute_transition_state(
@@ -81,10 +82,11 @@ function ode_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    state = previous.val.state
+    start = previous.val.state
+    state = scaled_stage_entry(stage, start, pars)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    callback = scaled_transition_callback(at, o, state)
+    callback = scaled_transition_callback(stage, at, pars, trans, start, state)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
     problem = ODEProblem(state_reconstructor, (previous.val.τ, 1e20), rebuild(stage, mbe))
     sol = solve(problem, Tsit5();
@@ -108,10 +110,10 @@ function compute_transition_state(
     stage::Embryo{Isomorph}, at::Birth, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    (; f, v_Hb) = pars
+    (; f, g, v_Hb) = pars
     (; τ, l, info) = scaled_age(at, pars, f)
     # Reserve density at birth equals that of the mother
-    state = (; v_H=v_Hb, e=f, l, s_M=1.0, aging=())
+    state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0, aging=())
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))
 end
 # Isomorphic feeding juvenile from birth to puberty.
@@ -123,26 +125,26 @@ function compute_transition_state(
 )
     (; l_T, g, f, v_Hp) = pars
     s = previous.val.state
-    s.e == f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
+    scaled_reserve_density(s, g) ≈ f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
     l, info = compute_length(at, pars, s.l)
     τ = previous.val.τ + log((l_i - s.l) / (l_i - l)) / ρ_B
-    state = (; v_H=v_Hp, e=f, l, s_M=s.s_M, aging=())
+    state = (; v_H=v_Hp, u_E=f * l^3 / g, l, s_M=s.s_M, v_R=s.v_R, aging=())
     return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))
 end
-# Isomorphic feeding adult grows towards ultimate length s_M * (f - l_T)
+# Isomorphic feeding stage grows towards ultimate length s_M * (f - l_T)
 function compute_transition_state(
-    stage::Adult{<:Union{Isomorph,Accelerated{Isomorph}},Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
+    stage::AbstractLifeStage{<:Union{Isomorph,Accelerated{Isomorph}},Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
     (; f, l_T) = pars
     s_M = acceleration(morph(stage), previous.val.state)
     return ultimate_state(s_M * (f - l_T), s_M, e, pars, trans)
 end
-# Adults that do not grow stay at their length at the start of the stage
+# Stages that do not grow stay at their length at the start of the stage
 function compute_transition_state(
-    stage::Adult{<:Union{NoGrowth,Accelerated{NoGrowth}}}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
+    stage::AbstractLifeStage{<:Union{NoGrowth,Accelerated{NoGrowth}}}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
     s_M = acceleration(morph(stage), previous.val.state)
