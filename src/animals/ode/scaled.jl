@@ -29,7 +29,8 @@ function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start develo
     dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
     du_E = 3 * l^2 * dl / g             # d/d τ u_E
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=d_scaled_aging(state, stage, τ))
+    # Aging starts at birth
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=())
 end
 function d_scaled(state, stage::AbstractLifeStage, τ)
     par = stage.val.par
@@ -48,7 +49,7 @@ function d_scaled(state, stage::AbstractLifeStage, τ)
     dv_H = to_maturity(stage, mobilisation - k * v_H) # d/d τ v_H
     dv_R = to_reproduction(stage, mobilisation - k * v_H) # d/d τ v_R
 
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state, stage, τ))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state.aging, state, ρ, mobilisation, par))
 end
 
 function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, start, template)
@@ -58,54 +59,45 @@ function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, 
     end
     return ContinuousCallback(event, terminate!)
 end
-# Death is a discrete event? Maybe it should be continuous on a vector?
+# Death ends the final stage, when survival falls below `DEAD_FOR_SURE`
 function scaled_transition_callback(stage, tr::Ultimate, pars, trans, start, template)
     event = CallbackReconstructor(template) do u, t, i
-        u.aging.S > 1e-6
+        u.aging.S - DEAD_FOR_SURE
     end
-    return DiscreteCallback(event, terminate!)
+    return ContinuousCallback(event, terminate!)
 end
 
 """
-    d_scaled_aging(state, stage::AbstractLifeStage, τ)
+    d_scaled_aging(aging, state, ρ, mobilisation, par)
 
-# Arguments
-
-- `state`
-- `stage`: A life stage wrapper holding a `MetabolismBehaviorEnvironment` object.
-- 'τ': scaled time since birth
+Aging rates driven by the stage's own reserve mobilisation and growth,
+following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
 
 ## State variables for `aging` field
 
-- 'q':   -, scaled aging acceleration
-- 'h_A': -, scaled hazard rate due to aging
-- 'S':   -, survival prob
-- 't':   -, scaled cumulative survival
+- `q`:   -, scaled aging acceleration
+- `h_A`: -, scaled hazard rate due to aging
+- `S`:   -, survival probability
+- `t`:   -, scaled cumulative survival, its final value is the scaled mean life span
 
+`aging` is `()` when not tracked, e.g. before birth.
 """
-d_scaled_aging(state, stage::AbstractLifeStage, τ) = d_scaled_aging(state.aging, state, stage, τ)
-d_scaled_aging(::Tuple{}, state, stage::AbstractLifeStage, τ) = ()
-function d_scaled_aging(aging::NamedTuple, state, stage::AbstractLifeStage, τ)
-    par = stage.val.par
-    thinning = false # TODO 
-    (; f, g, s_G, h_a, k_M) = par
-    h_a = h_a / k_M^2 # scale
-    h_B = haskey(par, :h_B) ? par.h_B : 0.0 
-    (; q, h_A, S, t) = aging  
-    l = state.l
-  
-    rho_B = 1/ 3/ (1 + f/ g)g 
-    r = 3 * rho_B * (f/ l - 1)g
-
-    dq = f * (q * l^3 * s_G + h_a) * (g/ l - r) - r * q
-    dh_A = q - r * h_A
-    h_X = thinning * r * 2 / 3
-    h = h_A + h_B + h_X
-    dS = -h * S
+d_scaled_aging(::Tuple{}, state, ρ, mobilisation, par) = ()
+function d_scaled_aging(aging::NamedTuple, state, ρ, mobilisation, par)
+    (; g, s_G, h_a, k_M) = par
+    (; q, h_A, S) = aging
+    l3 = state.l^3
+    # Mobilisation per unit of scaled reserve capacity, e (g s_M / l - ρ) in MATLAB
+    specific_mobilisation = g * mobilisation / l3
+    dq = (q * l3 * s_G + h_a / k_M^2) * specific_mobilisation - ρ * q
+    dh_A = q - ρ * h_A
+    dS = -h_A * S
     dt = S
-
-    return (; q=dq, h_A=dh_A, S=dS, t=dt) 
+    return (; q=dq, h_A=dh_A, S=dS, t=dt)
 end
 
-aging_init(o) = (; q=0.0, h_A=0.0, S=1.0, t=0.0)
+# Aging starts at birth with zero acceleration and hazard
+init_scaled_aging() = (; q=0.0, h_A=0.0, S=1.0, t=0.0)
 
+# Survival probability below which an animal is considered dead
+const DEAD_FOR_SURE = 1e-6

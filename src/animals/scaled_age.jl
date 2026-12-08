@@ -198,8 +198,13 @@ const QUAD_RANGE = 1 ./ (4:500)
 # integrate_tm_s is the most deeply nested function call
 # TODO explain what 0 is
 # atol 1e-6 is just to match matlab
-_integrate_quad(hW, tG, tm, tm_tail) =
-    quadgk(t -> fnget_tm_s(QUAD_RANGE, t, tG), 0, tm * hW; atol=1e-6)[1] / hW + tm_tail
+# Survival falls off as exp(-t^3), so breakpoints at t = 1 and 4 keep the
+# quadrature nodes where survival is non-zero, over a much longer upper bound
+function _integrate_quad(hW, tG, tm, tm_tail)
+    upper = tm * hW
+    S(t) = fnget_tm_s(QUAD_RANGE, t, tG)
+    return quadgk(S, 0, min(1.0, upper), min(4.0, upper), upper; atol=1e-6)[1] / hW + tm_tail
+end
 
 # called by get_tm_s for life span at short growth periods
 # integrate ageing surv prob over scaled age

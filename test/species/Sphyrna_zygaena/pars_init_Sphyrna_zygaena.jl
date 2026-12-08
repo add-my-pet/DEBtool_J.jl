@@ -20,6 +20,7 @@ par = (;
     E_Hp=Param(1.388e7; units=u"J", label="maturity at puberty for females"),
     h_a=Param(2.825e-9; units=u"1/d^2", label="Weibull aging acceleration"),
     s_G=Const(0.0001; units=nothing, label="Gompertz stress coefficient"),
+    s_F=Const(1e10; units=nothing, label="Stress coefficient of foetal development"),
     del_M=Param(0.089953; units=nothing, label="shape coefficient"),
     f=Const(1.0; units=nothing, label="scaled functional response for 0-var data"),
 )

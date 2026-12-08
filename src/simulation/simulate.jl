@@ -19,11 +19,8 @@ was get_indDyn_mod in amptool
 function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     (; metabolism, behavior, environment, par) = mbe
     (; solver, abstol, reltol, tspan) = s
-    # Reomove any ModelParameters Model or Param wrappers
-    par = stripparams(par)
-    # Add compound parameters to pars
-    # TODO: more generic way to do this
-    par = merge(par, compound_parameters(metabolism, par))
+    # Remove any ModelParameters Model or Param wrappers, add compound parameters
+    par = all_parameters(metabolism, stripparams(par))
     mbe = MetabolismBehaviorEnvironment(metabolism, behavior, environment, par)
     state_template = initialise_state(mbe)
     # Initiale state

@@ -22,7 +22,7 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
     )
     larger_than_one_pars = (p.κ, p.κ_R)#, p.κ_X, p.κ_P)
     # compute and unpack cpar (compound parameters)
-    c = compound_parameters(model, p)
+    c = all_parameters(model, p)
 
     count(x -> x <= zero(x), positive_pars) > 0 && return false, SomeNegativeOrZero
     p.p_T < zero(p.p_T) && return false, SomeNegative
@@ -249,24 +249,30 @@ end
     end
 end
 
-# Primary, compound and male parameters
+"""
+    all_parameters(model::DEBAnimal, primary_par)
+
+Primary, compound and male parameters: the single entry point for building
+the parameters used by estimation and simulation.
+"""
 function all_parameters(model::DEBAnimal, primary_par)
     par = merge(compound_parameters(model, primary_par), primary_par)
-    return merge(par, (; male=compute_male_params(model, par)))
+    return merge(par, (; male=male_parameters(lifecycle(model), par)))
 end
 
-function compute_male_params(model::DEBAnimal, par)
-    # TODO better detection here
-    if haskey(par, :z_m)
-        (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, κ, y_E_V, E_Hpm, v_Hpm) = par
-        p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
-        E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
-        g = E_G / (κ * E_m)              # -, energy investment ratio
-        m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
-        ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
-        L_m = v / k_M / g                # cm, max struct length
-        return (; z=z_m, ω, g, L_m, E_Hp=E_Hpm, v_Hp=v_Hpm)
-    else
-        (;) 
-    end
+# Male parameters are only needed for lifecycles with dimorphic transitions
+male_parameters(lc::LifeCycle, par) = _male_parameters(par, values(transitions(lc))...)
+_male_parameters(par) = (;)
+_male_parameters(par, ::Dimorphic, rest...) = male_parameters(par)
+_male_parameters(par, ::Any, rest...) = _male_parameters(par, rest...)
+
+function male_parameters(par)
+    (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V, E_Hpm, v_Hpm) = par
+    p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
+    E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
+    g = E_G / (κ * E_m)              # -, energy investment ratio
+    m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
+    ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
+    L_m = v / k_M / g                # cm, max struct length
+    return (; z=z_m, ω, g, L_m, E_Hp=E_Hpm, v_Hp=v_Hpm)
 end
