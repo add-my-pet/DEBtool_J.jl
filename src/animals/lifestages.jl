@@ -59,11 +59,37 @@ Allocation to maturity, ending at a maturity threshold.
 """
 struct Maturing <: AbstractAllocation end
 """
-    Reproducing <: AbstractAllocation
+    AbstractBufferThreshold
 
-Allocation to the reproduction buffer, ending at a buffer density threshold.
+Abstract supertype for the reproduction buffer threshold that ends a reproducing stage.
 """
-struct Reproducing <: AbstractAllocation end
+abstract type AbstractBufferThreshold end
+"""
+    BufferDensity <: AbstractBufferThreshold
+
+The stage ends when buffer density reaches the parameter `E_Rj`, J/cm^3.
+"""
+struct BufferDensity <: AbstractBufferThreshold end
+"""
+    MaximumBufferFraction <: AbstractBufferThreshold
+
+The stage ends when buffer density reaches the fraction `s_j` of its maximum,
+for a larva reproducing from birth.
+"""
+struct MaximumBufferFraction <: AbstractBufferThreshold end
+
+"""
+    Reproducing{T} <: AbstractAllocation
+
+    Reproducing()
+    Reproducing{BufferDensity}()
+    Reproducing{MaximumBufferFraction}()
+
+Allocation to the reproduction buffer. `T` is the `AbstractBufferThreshold`
+that ends the stage, or `Nothing` for stages not ended by the buffer, like `Adult`.
+"""
+struct Reproducing{T<:Union{Nothing,AbstractBufferThreshold}} <: AbstractAllocation end
+Reproducing() = Reproducing{Nothing}()
 
 """
     AbstractLifeStage

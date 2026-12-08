@@ -51,10 +51,11 @@ stage_duration(::Metamorphosis, par) = par.t_sj
 # Ratio of squared lengths at the end and start of an instar, parameters `s_1`, `s_2`...
 @generated moult_ratio(::Moult{N}, par) where N = :(par.$(Symbol(:s_, N)))
 
-# Scaled reproduction buffer density `v_R / l^3` that ends a reproducing stage:
-# `v_Rj` (from E_Rj), or a fraction `s_j` of the maximum for a larva accelerating from birth
-scaled_buffer_threshold(par, l_b) = haskey(par, :v_Rj) ? par.v_Rj : _max_buffer_fraction(par, l_b)
-function _max_buffer_fraction(par, l_b)
+# Scaled reproduction buffer density `v_R / l^3` that ends a reproducing stage, from `E_Rj`
+scaled_buffer_threshold(::Reproducing{BufferDensity}, par, l_b) =
+    par.κ / (1 - par.κ) * par.E_Rj / par.E_G
+# Fraction `s_j` of the maximum for a larva reproducing from birth
+function scaled_buffer_threshold(::Reproducing{MaximumBufferFraction}, par, l_b)
     (; s_j, g) = par
     return s_j * (1 + l_b / g) / (1 - l_b)
 end
@@ -103,8 +104,8 @@ scaled_end_condition(::FixedDuration, stage, tr, par, trans, start) =
     TimeThreshold(start.τ + stage_duration(stage, par) * par.k_M)
 scaled_end_condition(::Maturing, stage, tr, par, trans, start) =
     MaturityThreshold(scaled_maturity_threshold(tr, par))
-scaled_end_condition(::Reproducing, stage, tr, par, trans, start) =
-    BufferDensityThreshold(scaled_buffer_threshold(par, trans[Birth()].state.l))
+scaled_end_condition(a::Reproducing, stage, tr, par, trans, start) =
+    BufferDensityThreshold(scaled_buffer_threshold(a, par, trans[Birth()].state.l))
 
 # `start` holds the `state` and time `t` at the start of the stage
 end_condition(stage, tr, par, trans, start) =
@@ -116,9 +117,9 @@ end_condition(::FixedDuration, stage, tr, par, trans, start) =
     TimeThreshold(start.t + ustrip(u"d", stage_duration(stage, par)))
 end_condition(::Maturing, stage, tr, par, trans, start) =
     MaturityThreshold(maturity_threshold(tr, par))
-function end_condition(::Reproducing, stage, tr, par, trans, start)
-    (; κ, g, E_G, L_m) = par
-    v_Rj = scaled_buffer_threshold(par, trans[Birth()].L / L_m)
+function end_condition(a::Reproducing, stage, tr, par, trans, start)
+    (; κ, E_G, L_m) = par
+    v_Rj = scaled_buffer_threshold(a, par, trans[Birth()].L / L_m)
     # Unscale v_R / l^3 to [E_R]
     return BufferDensityThreshold(v_Rj * (1 - κ) * E_G / κ)
 end

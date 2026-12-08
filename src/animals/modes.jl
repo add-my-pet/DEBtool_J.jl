@@ -109,7 +109,7 @@ hep_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Instar{1,V1Morph,Maturing}() => Puberty(),
-        Instar{2,Accelerated{Isomorph},Reproducing}() => Emergence(),
+        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Emergence(),
         Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
     ),
     kw...
@@ -118,7 +118,7 @@ hax_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Instar{1,V1Morph,Maturing}() => Puberty(),
-        Instar{2,Accelerated{Isomorph},Reproducing}() => Pupation(),
+        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Pupation(),
         Pupa{Accelerated{Isomorph}}() => Emergence(),
         Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
     ),
@@ -130,9 +130,9 @@ hex_animal(::Val{N};
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         ntuple(Val{N-1}()) do n
-            Instar{n,V1Morph,Reproducing}() => Moult{n}()
+            Instar{n,V1Morph,Reproducing{MaximumBufferFraction}}() => Moult{n}()
         end...,
-        Instar{N,V1Morph,Reproducing}() => Pupation(),
+        Instar{N,V1Morph,Reproducing{MaximumBufferFraction}}() => Pupation(),
         Pupa{Accelerated{Isomorph}}() => Emergence(),
         Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
     ),

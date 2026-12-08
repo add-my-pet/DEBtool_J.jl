@@ -85,14 +85,9 @@ The quantities that are computed concern, where relevant:
 - E_V: J/cm^3, [E_V], volume-specific energy of structure
 - K: c-mol X/l, half-saturation coefficient
 - M_H*, U_H*, V_H*, v_H*, u_H*: scaled maturities computed from all unscaled ones: E_H*
-- s_H: -, maturity ratio E_Hb/ E_Hp
 """
 function compound_parameters(model::DEBAnimal, p::NamedTuple)
-    p_Am = if hasproperty(p, :p_Am)
-        p.p_Am
-    else
-        p.z * p.p_M / p.κ * u"cm"   # J/d.cm^2, {p_Am} spec assimilation flux; the expression for p_Am is multiplied also by L_m^ref = 1 cm, for units to match. 
-    end
+    p_Am = p.z * p.p_M / p.κ * u"cm"   # J/d.cm^2, {p_Am} spec assimilation flux; the expression for p_Am is multiplied also by L_m^ref = 1 cm, for units to match.
 
     #   X      V      E      P
     n_O = @SMatrix[
@@ -142,61 +137,33 @@ function compound_parameters(model::DEBAnimal, p::NamedTuple)
     κ_G = p.mu_V * M_V / p.E_G   # -, growth efficiency
     E_V = p.d_V * p.mu_V / w_V     # J/cm^3, [E_V] volume-specific energy of structure
 
+    # Food, faeces and mass-power couplers
+    y_E_X = p.κ_X * p.mu_X / p.mu_E  # mol/mol, yield of reserve on food
+    y_X_E = 1 / y_E_X                # mol/mol, yield of food on reserve
+    p_Xm = p_Am / p.κ_X              # J/d.cm^2, max spec feeding power
+    J_X_Am = y_X_E * J_E_Am          # mol/d.cm^2, {J_XAm}, max surface-spec feeding flux
+    y_P_X = p.κ_P * p.mu_X / p.mu_P  # mol/mol, yield of faeces on food
+    y_X_P = 1 / y_P_X                # mol/mol, yield of food on faeces
+    y_P_E = y_P_X / y_E_X            # mol/mol, yield of faeces on reserve
+    eta_XA = y_X_E / p.mu_E          # mol/J, food-assim energy coupler
+    eta_PA = y_P_E / p.mu_E          # mol/J, faeces-assim energy coupler
+    eta_VG = y_V_E / p.mu_E          # mol/J, struct-growth energy coupler
+    z = zero(eta_XA)
+    eta_O = @SMatrix[                # mol/J, mass-energy coupler, used in: J_O = eta_O * p
+        -eta_XA z z
+        z z eta_VG
+        1/p.mu_E -1/p.mu_E -1/p.mu_E
+        eta_PA z z
+    ]
+    K = J_X_Am / p.F_m               # c-mol X/l, half-saturation coefficient
+
     compound_pars = (;
         p_Am, n_O, n_M,
         w_X, w_V, w_E, w_P,
         M_V, y_V_E, y_E_V, k_M, k, E_m, m_Em, g, L_m, L_T, l_T, ω, J_E_Am,
         J_E_M, J_E_T, j_E_M, j_E_J, κ_G, E_V,
+        y_E_X, y_X_E, p_Xm, J_X_Am, y_P_X, y_X_P, y_P_E, eta_XA, eta_PA, eta_VG, eta_O, K,
     )
-
-    # Optional parameters. TODO base these on model struture
-    if hasproperty(p, :E_Hp)
-        s_H = p.E_Hb / p.E_Hp        # -, maturity ratio
-    else
-        s_H = 1
-    end
-    compound_pars = merge(compound_pars, (; s_H))
-
-    if hasproperty(p, :κ_X)
-        y_E_X = p.κ_X * p.mu_X / p.mu_E  # mol/mol, yield of reserve on food
-        y_X_E = 1 / y_E_X                  # mol/mol, yield of food on reserve
-        p_Xm = p_Am / p.κ_X              # J/d.cm^2, max spec feeding power
-        J_X_Am = y_X_E * J_E_Am            # mol/d.cm^2, {J_XAm}, max surface-spec feeding flux
-        compound_pars = merge(compound_pars, (; y_E_X, y_X_E, p_Xm, J_X_Am))
-    end
-
-    # TODO needs a product struct
-    if hasproperty(p, :κ_P)
-        y_P_X = p.κ_P * p.mu_X / p.mu_P  # mol/mol, yield of faeces on food 
-        y_X_P = 1 / y_P_X                  # mol/mol, yield of food on faeces
-        compound_pars = merge(compound_pars, (; y_P_X, y_X_P))
-
-        if hasproperty(p, :κ_X)
-            y_P_E = y_P_X / y_E_X          # mol/mol, yield of faeces on reserve
-            #  Mass-power couplers
-            eta_XA = y_X_E / p.mu_E        # mol/J, food-assim energy coupler
-            eta_PA = y_P_E / p.mu_E        # mol/J, faeces-assim energy coupler
-            eta_VG = y_V_E / p.mu_E        # mol/J, struct-growth energy coupler
-            z = zero(eta_XA)
-            eta_O = @SMatrix[
-                -eta_XA z z         # mol/J, mass-energy coupler
-                z z eta_VG    # used in: J_O = eta_O * p
-                1/p.mu_E -1/p.mu_E -1/p.mu_E
-                eta_PA z z
-            ]
-            compound_pars = merge(compound_pars, (; y_P_E, eta_XA, eta_PA, eta_VG, eta_O))
-        end
-    end
-
-    if hasproperty(p, :F_m)
-        K2 = J_X_Am / p.F_m        # c-mol X/l, half-saturation coefficient
-        compound_pars = merge(compound_pars, (; K = K2))
-    end
-
-    if hasproperty(p, :E_Rj)
-        v_Rj = p.κ / (1 - p.κ) * p.E_Rj / p.E_G
-        compound_pars = merge(compound_pars, (; v_Rj))
-    end
 
     # Added for generality, not in matlab debtool
     compound_pars = merge(compound_pars, (; del_M=1.0))

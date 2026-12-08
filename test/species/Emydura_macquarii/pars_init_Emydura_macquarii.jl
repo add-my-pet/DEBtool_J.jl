@@ -29,9 +29,9 @@ par = (;
     s_G = Const(0.0001, units=nothing, label="Gompertz stress coefficient"),
 
     # Not used at all
-    # F_m = Const(6.5, units=u"l/d/cm^2", label="{F_m}, max spec searching rate"),
-    # κ_X = Const(0.8, units=nothing, label="digestion efficiency of food to reserve"),
-    # κ_P = Const(0.1, units=nothing, label="faecation efficiency of food to faeces"),
+    F_m = Const(6.5, units=u"l/d/cm^2", label="{F_m}, max spec searching rate"),
+    κ_X = Const(0.8, units=nothing, label="digestion efficiency of food to reserve"),
+    κ_P = Const(0.1, units=nothing, label="faecation efficiency of food to faeces"),
 
     # other parameters
     # T_AL = Const(50000.0, units=u"K", label="low temp boundary"),
