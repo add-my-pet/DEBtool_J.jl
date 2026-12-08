@@ -8,7 +8,7 @@ and the energy available by the adult stage that ends at `Ultimate`.
 """
 function compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions)
     lc = lifecycle(o)
-    compute_reproduction_rate(first(first(values(lc))), stage_before(lc, Ultimate()), e, o, p, trans)
+    compute_reproduction_rate(first_stage(lc), stage_before(lc, Ultimate()), e, o, p, trans)
 end
 function compute_reproduction_rate(
     first_stage::AbstractLifeStage, adult::Adult, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions

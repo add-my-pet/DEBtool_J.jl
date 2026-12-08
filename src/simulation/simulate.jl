@@ -30,19 +30,13 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     sr = StateReconstructor(d_sim, state_template, u"d")
     u_ref = Ref(SVector(sr))
     t = Ref(first(tspan))
-    lifestage_sols = map(values(transitions(metabolism))) do transition
-        if transition isa Dimorphic
-            transition = transition.a
-        end
-        if transition isa Sex
-            transition = transition.val
-        end
-
-        # Define the mode-specific callback function. This controls 
-        # how the solver handles specific lifecycle events.
-        p = rebuild(transition, mbe)
+    lifestage_sols = map(values(lifecycle(metabolism))) do (stage, transition)
+        # Simulate the female
+        transition = _female(transition)
+        # The stage defines the rates, the transition ends the stage
+        p = rebuild(stage, mbe)
         u = u_ref[]
-        callback = event_callback(p, metabolism, state_template)
+        callback = event_callback(transition, metabolism, state_template)
         # Define the ODE to solve with function, initial state, 
         lifestage_tspan = (t[], last(tspan))
         # timespan and parameters
@@ -57,3 +51,7 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
 
     return combine_sols!(lifestage_sols...)
 end
+
+_female(t::Dimorphic) = _female(t.a)
+_female(t::Sex) = t.val
+_female(t::AbstractTransition) = t

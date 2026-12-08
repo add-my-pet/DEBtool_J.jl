@@ -7,16 +7,17 @@
 # - `l`: scaled structural length
 # - `s_M`: acceleration factor, multiplies {p_Am} and v
 # - `aging`: aging state, or `()` when not tracked
+const FERTILISATION_SCALED_LENGTH = 1e-20
+
 init_scaled_state(::AbstractLifeStage) = nothing
-init_scaled_state(::Foetus) = (v_H=1e-20, e=1.0, l=1e-20, s_M=1.0, aging=())
+init_scaled_state(::Foetus) = (v_H=1e-20, e=1.0, l=FERTILISATION_SCALED_LENGTH, s_M=1.0, aging=())
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
 function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start development
     par = stage.val.par
     (; v_H, e, l) = state
     (; g, k) = par
-    s_F = haskey(par, :s_F) ? par.s_F : 1e10
-    f = s_F * getattime(stage.val.environment, :food, τ) # -, scaled functional response
+    f = foetal_supply(par) * stage_food(stage, getattime(stage.val.environment, :food, τ)) # -, scaled functional response
 
     dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
@@ -27,29 +28,17 @@ function d_scaled(state, stage::AbstractLifeStage, τ)
     (; g, k, l_T) = par
     (; v_H, e, l) = state
 
-    f = getattime(stage.val.environment, :food, τ)
+    f = stage_food(stage, getattime(stage.val.environment, :food, τ))
 
     s_M = acceleration(morph(stage), state)
-    ρ = specific_growth_rate(morph(stage), e, l, s_M, g, l_T) # -, scaled specific growth rate
+    ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g)) # -, scaled specific growth rate
     de = (f - e) * g * s_M / l # d/d τ e
     dl = l * ρ / 3 # d/d τ l
     ds_M = d_acceleration(morph(stage), state.s_M, ρ) # d/d τ s_M
-    dv_H = d_maturity(stage, v_H, e, l, s_M, ρ, g, k) # d/d τ v_H
+    dv_H = to_maturity(stage, e * l^3 * (s_M / l - ρ / g) - k * v_H) # d/d τ v_H
 
     return (; v_H=dv_H, e=de, l=dl, s_M=ds_M, aging=d_scaled_aging(state, stage, τ))
 end
-
-specific_growth_rate(::AbstractMorph, e, l, s_M, g, l_T) = g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g)
-specific_growth_rate(::NoGrowth, e, l, s_M, g, l_T) = zero(e / l)
-specific_growth_rate(::Accelerated{M}, e, l, s_M, g, l_T) where M = specific_growth_rate(M(), e, l, s_M, g, l_T)
-
-# Acceleration factor is proportional to length in V1-morphs, and fixed otherwise
-d_acceleration(::V1Morph, s_M, ρ) = s_M * ρ / 3
-d_acceleration(::AbstractMorph, s_M, ρ) = zero(s_M)
-
-# Adults invest in reproduction instead of maturity
-d_maturity(::Adult, v_H, e, l, s_M, ρ, g, k) = zero(v_H)
-d_maturity(::AbstractLifeStage, v_H, e, l, s_M, ρ, g, k) = e * l^3 * (s_M / l - ρ / g) - k * v_H
 
 scaled_transition_callback(tr::AbstractTransition, model, template) = 
     ContinuousCallback(scaled_transition_event(tr, model, template), terminate!)
@@ -58,20 +47,8 @@ scaled_transition_callback(tr::Ultimate, model, template) =
     DiscreteCallback(scaled_transition_event(tr, model, template), terminate!)
 
 # Events - based on v_H
-scaled_transition_event(::Birth, model, template) = CallbackReconstructor(template) do u, t, i
-    i.p.val.par.v_Hb - u.v_H
-end
-scaled_transition_event(::Puberty, model, template) = CallbackReconstructor(template) do u, t, i
-    i.p.val.par.v_Hp - u.v_H
-end
-scaled_transition_event(::Metamorphosis, model, template) = CallbackReconstructor(template) do u, t, i
-    i.p.val.par.v_Hj - u.v_H
-end
-scaled_transition_event(::Weaning, model, template) = CallbackReconstructor(template) do u, t, i
-    i.p.val.par.v_Hx - u.v_H
-end
-scaled_transition_event(::MaturityLevel, model, template) = CallbackReconstructor(template) do u, t, i
-    i.p.val.par.v_Hs - u.v_H
+scaled_transition_event(tr::AbstractTransition, model, template) = CallbackReconstructor(template) do u, t, i
+    scaled_maturity_threshold(tr, i.p.val.par) - u.v_H
 end
 scaled_transition_event(::Ultimate, model, template) = CallbackReconstructor(template) do u, t, i
     u.aging.S > 1e-6

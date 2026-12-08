@@ -13,8 +13,7 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
-    first_stage = first(first(values(lifecycle)))
-    init = (Fertilisation((; state=init_scaled_state(first_stage), τ=0.0)),)
+    init = (Fertilisation((; state=init_scaled_state(first_stage(lifecycle)), τ=0.0)),)
     states = _fold_transitions(e, o, pars, init, values(lifecycle)...)
     # Remove the init state
     return Transitions(Base.tail(states)...)
@@ -83,7 +82,7 @@ function ode_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     state = previous.val.state
-    env = ConstantEnvironment(; food=scaled_food(stage, pars))
+    env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
     callback = scaled_transition_callback(at, o, state)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
@@ -98,12 +97,6 @@ function ode_transition_state(
     derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
     return rebuild(at, (; state, τ, derived))
 end
-
-# A foetus is supplied by the mother at the maximum rate
-scaled_food(::Foetus, pars) = oneunit(pars.f)
-scaled_food(stage::AbstractLifeStage, pars) = scaled_food(feeding(stage), pars)
-scaled_food(::Feeding, pars) = pars.f
-scaled_food(::NoFeeding, pars) = zero(pars.f)
 
 birth_τ(::Birth, trans, τ) = τ
 birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ

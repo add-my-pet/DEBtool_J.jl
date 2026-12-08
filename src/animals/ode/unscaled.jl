@@ -5,16 +5,10 @@ function initialise_state(mbe::MetabolismBehaviorEnvironment)
     environment = initialise_state(mbe.environment, mbe)
     return (; metabolism, behavior, environment)
 end
-function initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment)
-    (; par) = mbe
-    l_b, info = compute_length(Birth(), par)
-    (; UE0) = initial_scaled_reserve(first(first(values(lifecycle(o)))), par, l_b)
-    E_0 = UE0 * par.p_Am # J, energy in egg
-
-    return (; E=E_0, L=l_b * u"cm", E_H=0.0u"J", E_R=0.0u"J") # initial conditions at fertilization
-end
+initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment) =
+    initial_state(first_stage(lifecycle(o)), mbe.par)
 function initialise_state(::NullBehavior, mbe::MetabolismBehaviorEnvironment)
-    (;) 
+    (;)
 end
 function initialise_state(::AbstractBehavior, ::MetabolismBehaviorEnvironment)
     return NamedTuple()
@@ -23,20 +17,41 @@ function initialise_state(::AbstractEnvironment, ::MetabolismBehaviorEnvironment
     return NamedTuple()
 end
 
+# State at fertilisation
+#
+# State variables:
+# - `E`: J, reserve energy
+# - `L`: cm, structural length
+# - `E_H`: J, cumulated energy invested into maturity
+# - `E_R`: J, reproduction buffer
+# - `s_M`: -, acceleration factor, multiplies {p_Am} and v
+function initial_state(stage::Embryo, par)
+    l_b, info = compute_length(Birth(), par)
+    (; UE0) = initial_scaled_reserve(stage, par, l_b)
+    E_0 = UE0 * par.p_Am # J, energy in egg
+    L = FERTILISATION_SCALED_LENGTH * par.L_m
+    return (; E=E_0, L, E_H=0.0u"J", E_R=0.0u"J", s_M=1.0)
+end
+function initial_state(stage::Foetus, par)
+    (; e, l, s_M) = init_scaled_state(stage)
+    L = l * par.L_m
+    return (; E=e * par.E_m * L^3, L, E_H=0.0u"J", E_R=0.0u"J", s_M)
+end
+
 # Integrate environment, behavior and metabolism
-function d_sim(state, tr::AbstractTransition, t)
-    mbe = tr.val
+function d_sim(state, stage::AbstractLifeStage, t)
+    mbe = stage.val
     (; metabolism, behavior, environment) = mbe
-    # Transition does not influence the environment
+    # The life stage does not influence the environment
     environment = d_sim(state.environment, environment, t)
-    # Transition and environment both influence behavior
-    behavior, inner_environment = d_sim(state.behavior, rebuild(tr, nothing), behavior, mbe, t)
-    # Metabolism respondse to post-behavioral experience of the environment
+    # Life stage and environment both influence behavior
+    behavior, inner_environment = d_sim(state.behavior, rebuild(stage, nothing), behavior, mbe, t)
+    # Metabolism responds to post-behavioral experience of the environment
     me = MetabolismEnvironment(metabolism, inner_environment, mbe.par)
-    metabolism = d_sim(state.metabolism, rebuild(tr, nothing), metabolism, me, t)
+    metabolism = d_sim(state.metabolism, rebuild(stage, nothing), metabolism, me, t)
     return (; metabolism, behavior, environment)
 end
-function d_sim(state, tr::AbstractTransition, b::NullBehavior, mbe, t)
+function d_sim(state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
     # Select environmental parameters for the metabolism to experience
     # By default we just return the temperature correction and functional response
     state = (;)
@@ -47,15 +62,6 @@ function d_sim(state, tr::AbstractTransition, b::NullBehavior, mbe, t)
 end
 d_sim(state, b::AbstractEnvironment, t) = state
 
-# d_sim
-# Define changes in state variables
-# t: time
-# ELHR: 4-vector with state variables
-#         E, J, reserve energy
-#         L, cm, structural length
-#         E_H, J, cumulated energy inversted into maturity (E_H in Kooijman 2010)
-#         E_R, J, reproduction buffer (E_R in Kooijman 2010)
-#
 # Params
 # p_Am   J/d.cm^2, surface-area-specific maximum assimilation rate
 # v      cm/d, energy conductance
@@ -64,97 +70,44 @@ d_sim(state, b::AbstractEnvironment, t) = state
 # κ    -, fraction allocated to growth + som maint
 # κ_G  -, growth efficiency
 # E_G    J/cm^3, volume-specific costs of structure
-#
-# dELHR: 4-vector with change in E, L, H, R
-function d_sim(state, tr::AbstractTransition, metabolism::DEBAnimal, me, t)
+function d_sim(state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
     (; environment, par) = me
-    (; p_Am, v, p_M, k_J, κ, E_Hb, E_Hp) = par
+    (; p_Am, v, p_M, k_J, κ, κ_G, E_G, E_Hp) = par
     (; E, L, E_H) = state
-    TC = getattime(environment, :tempcorrection, t) # C, temperature at t
-    f_t = getattime(environment, :food, t) # -, scaled functional response at t
+    TC = getattime(environment, :tempcorrection, t) # -, temperature correction at t
+    f = stage_food(stage, getattime(environment, :food, t)) # -, scaled functional response at t
+    pT_Am, vT, pT_M, kT_J = map(x -> x * TC, (p_Am, v, p_M, k_J))
 
-    # Add units. TODO automate this from the init
-    s_M = acceleration_factor(metabolism.mode, par, L)
-    pT_Am, vT, pT_M, kT_J = map(x -> x * TC, (p_Am, v, p_M, k_J)) # temp correction TODO: rates should already be grouped
-    r = specific_growth_rate(metabolism.mode, merge(par, (; vT, pT_M, s_M)), state)
+    s_M = acceleration(morph(stage), state)
+    # Growth efficiency only applies when shrinking, section 4.1.5 comments to Kooy2010
+    κ_G_or_1 = κ * E * s_M * vT < pT_M * L^4 ? κ_G : oneunit(κ_G)
+    r = growth_rate(morph(stage), (E * s_M * vT / L - pT_M * L^3 / κ) / (E + κ_G_or_1 * E_G * L^3 / κ)) # 1/d, specific growth rate
 
-    # TODO explain all the equations
-    # Assimilation scales with length squared. No assimilation before birth
-    pA = (pT_Am * s_M * f_t * L^2) * hasreached(Birth(), tr, metabolism) # J/d, assimilation
-    # Flux mobilised from reserved scales with the inverse of length 
+    pA = pT_Am * s_M * f * L^2 # J/d, assimilation
     pC = E * (s_M * vT / L - r) # J/d, mobilized energy flux
 
-    # generate derivatives
-    # Change in reserve E is the difference between assimmilated mobilized energy
-    dE = pA - pC # J/d, change in energy in reserve
-    # Length L changes as the growth rate * the current length TODO: why / 3
+    dE = pA - pC # J/d, change in reserve
     dL = r * L / 3 # cm/d, change in length
-    # Maturitity H and reproduction R buffers receive (1 - κ) * mobilized flux, minus maturity maintenancy 
-    # There is no investment in maturation after puberty 
-    dE_H = ((1 - κ) * pC - kT_J * E_H) * !hasreached(Puberty(), tr, metabolism) # J/d, change in cumulated energy invested in maturation
-    # And no investment in reproduction before puberty
-    dE_R = ((1 - κ) * pC - kT_J * E_Hp) * hasreached(Puberty(), tr, metabolism) # J/d, change in reproduction buffer
-
-    # Strip to days and pack as state variables
-    # TODO: strip to the time units of `t` like ustrip("uJ" / units(t), x)
-    return (E=dE, L=dL, E_H=dE_H, E_R=dE_R)
+    ds_M = d_acceleration(morph(stage), state.s_M, r) # 1/d, change in acceleration
+    dE_H = to_maturity(stage, (1 - κ) * pC - kT_J * E_H) # J/d, change in maturity
+    dE_R = to_reproduction(stage, (1 - κ) * pC - kT_J * E_Hp) # J/d, change in reproduction buffer
+    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
 end
+# A foetus grows with reserve density held at its maximum by the mother
+function d_sim(state, stage::Foetus, metabolism::DEBAnimal, me, t)
+    (; environment, par) = me
+    (; v, p_M, k_J, κ, E_G, E_m, g, L_m) = par
+    (; L, E_H) = state
+    TC = getattime(environment, :tempcorrection, t) # -, temperature correction at t
+    f = foetal_supply(par) * stage_food(stage, getattime(environment, :food, t))
+    vT, pT_M, kT_J = map(x -> x * TC, (v, p_M, k_J))
 
-# TODO: move these somewhere general
-
-"""
-    specific_growth_rate(mode, par, state)
-
-Calculate the specific growth rate `r`
-
-# TODO: this should dispatch on a field of the model, not the mode
-"""
-function specific_growth_rate(mode::Mode, par, state)
-    (; E, L, E_H) = state
-    (; κ, κ_G, E_G, s_M, vT, pT_M) = par
-    # TODO why is growth efficiency optional here
-    κ_G_or_1 = (κ * E * s_M * vT < pT_M * L^4) ? κ_G : oneunit(κ_G) # section 4.1.5 comments to Kooy2010
-    (E * s_M * vT / L - pT_M * L^3 / κ) / (E * s_M + κ_G_or_1 * E_G * L^3 / κ) # d^-1, specific growth rate
+    dL = vT / 3 * (f - L / L_m) / (f + g) # cm/d, change in length
+    dE = 3 * E_m * L^2 * dL # J/d, change in reserve
+    pC = (pT_M * L^3 + 3 * E_G * L^2 * dL) / κ # J/d, mobilized energy flux
+    dE_H = (1 - κ) * pC - kT_J * E_H # J/d, change in maturity
+    return (; E=dE, L=dL, E_H=dE_H, E_R=zero(dE), s_M=zero(dL / L))
 end
-function specific_growth_rate(mode::Union{typeof(sbp()),typeof(abp())}, par, state)
-    if hasreached(Puberty(), par, state.E_H) 
-        # After puberty adults in sbp/adp do not grow or shrink. So the growth rate is zero
-        0.0u"d^-1"
-    else
-        # Otherwise call the standard model specific growth rate
-        specific_growth_rate(std(), par, state)
-    end
-end
-
-# TODO: generalise this order so we can use > or <= etc ?
-function hasreached(target::AbstractTransition, query::AbstractTransition, animal)::Bool
-    # Look through all the transitions, to see if target or query comes first
-    query = unwrap(query, Female())
-    res = reduce(values(transitions(animal)); init=nothing) do result, t
-        result isa Bool && return result
-        t = unwrap(unwrap(t, Female()), Female())
-        if t isa basetypeof(query)
-            false # query comes first (or is the target), so target is not yet reached
-        elseif t isa basetypeof(target)
-            true
-        else
-            nothing
-        end
-    end
-    if isnothing(res)
-        error("Neigther target $(nameof(basetypeof(target))) or query $(nameof(basetypeof(query))) were found in this lifecycle")
-    else
-        return res::Bool
-    end
-end
-
-# -, multiplication factor for v and {p_Am}
-# TODO: do this without specifying L_s or L_b - just L and e.g. lifestages[Birth()].L
-# Then it would be generalised to any lifestage.
-acceleration_factor(::AcceleratedMode{<:Isomorph,<:MaturityLevel}, p, L) = p.accelerating ? L / p.L_s : p.s_M
-acceleration_factor(::AcceleratedMode{<:Isomorph,<:Birth}, p, L) = p.accelerating ? L / p.L_b : p.s_M
-acceleration_factor(::Mode, pars, L) = 1.0 # Non-accelerating modes
-
 
 # Callbacks for metabolism, behavior and environment are combined
 function event_callback(tr::AbstractTransition, mbe::MetabolismBehaviorEnvironment, template)
@@ -168,20 +121,11 @@ event_callback(::AbstractTransition, o::AbstractEnvironment, template) = Callbac
 event_callback(::AbstractTransition, o::AbstractBehavior, template) = CallbackSet()
 event_callback(tr::AbstractTransition, o::DEBAnimal, template) = transition_callback(tr, o, template)
 
-transition_callback(tr::AbstractTransition, model, template) = 
+transition_callback(tr::AbstractTransition, model, template) =
     ContinuousCallback(transition_event(tr, model, template), terminate!)
 
-transition_event(::Birth, model, template) = CallbackReconstructor(template) do u, t, i
-    ustrip(i.p.val.par.E_Hb - u.metabolism.E_H)
-end
-transition_event(::Puberty, model, template) = CallbackReconstructor(template) do u, t, i
-    ustrip(i.p.val.par.E_Hp - u.metabolism.E_H)
-end
-transition_event(::Metamorphosis, model, template) = CallbackReconstructor(template) do u, t, i
-    ustrip(i.p.val.par.E_Hj - u.metabolism.E_H)
-end
-transition_event(::Weaning, model, template) = CallbackReconstructor(template) do u, t, i
-    ustrip(i.p.val.par.E_Hx - u.metabolism.E_H)
+transition_event(tr::AbstractTransition, model, template) = CallbackReconstructor(template) do u, t, i
+    ustrip(maturity_threshold(tr, i.p.val.par) - u.metabolism.E_H)
 end
 transition_event(::Ultimate, model, template) = CallbackReconstructor(template) do u, t, i
     1.0 # Just run forever

@@ -351,6 +351,8 @@ LifeStages(args::AbstractLifeStage...) = LifeStages(args)
 lifestages(lc::LifeCycle) = LifeStages(map(first, values(lc)))
 lifestages(ls::LifeStages) = ls
 
+first_stage(lc::LifeCycle) = first(first(values(lc)))
+
 """
     stage_before(lifecycle::LifeCycle, transition::AbstractTransition)
 
