@@ -31,17 +31,22 @@ to_reproduction(::Reproducing, flux) = flux
 
 # Maturity thresholds at transitions, unscaled and scaled
 maturity_threshold(::Birth, par) = par.E_Hb
-maturity_threshold(::MaturityLevel, par) = par.E_Hs
+maturity_threshold(::Onset{V1Morph}, par) = par.E_Hs
+maturity_threshold(::Onset{Metamorphosis}, par) = par.E_Hs
 maturity_threshold(::Weaning, par) = par.E_Hx
-maturity_threshold(::Metamorphosis, par) = par.E_Hj
+maturity_threshold(::Completion{V1Morph}, par) = par.E_Hj
 maturity_threshold(::Puberty, par) = par.E_Hp
 maturity_threshold(::Emergence, par) = par.E_He
 scaled_maturity_threshold(::Birth, par) = par.v_Hb
-scaled_maturity_threshold(::MaturityLevel, par) = par.v_Hs
+scaled_maturity_threshold(::Onset{V1Morph}, par) = par.v_Hs
+scaled_maturity_threshold(::Onset{Metamorphosis}, par) = par.v_Hs
 scaled_maturity_threshold(::Weaning, par) = par.v_Hx
-scaled_maturity_threshold(::Metamorphosis, par) = par.v_Hj
+scaled_maturity_threshold(::Completion{V1Morph}, par) = par.v_Hj
 scaled_maturity_threshold(::Puberty, par) = par.v_Hp
 scaled_maturity_threshold(::Emergence, par) = par.v_He
+
+# Duration of a metamorphosis stage
+stage_duration(::Metamorphosis, par) = par.t_sj
 
 # Ratio of squared lengths at the end and start of an instar, parameters `s_1`, `s_2`...
 @generated moult_ratio(::Moult{N}, par) where N = :(par.$(Symbol(:s_, N)))
@@ -55,10 +60,25 @@ function _max_buffer_fraction(par, l_b)
 end
 
 """
+    end_trigger(stage, transition)
+
+What kind of threshold ends a life stage:
+a length ratio for moults, a duration for metamorphosis,
+otherwise the allocation of the stage, `Maturing()` or `Reproducing()`.
+"""
+end_trigger(stage, tr::Moult) = LengthRatio()
+end_trigger(stage, tr::AbstractTransition) = end_trigger(stage)
+end_trigger(stage::Metamorphosis) = FixedDuration()
+end_trigger(stage::AbstractLifeStage) = allocation(stage)
+
+struct LengthRatio end
+struct FixedDuration end
+
+"""
     AbstractEndCondition
 
-What ends a life stage, as a threshold on a state variable.
-`distance(condition, state)` crosses zero at the end of the stage.
+What ends a life stage, as a threshold on a state variable or time.
+`distance(condition, state, t)` crosses zero at the end of the stage.
 """
 abstract type AbstractEndCondition end
 struct MaturityThreshold{T} <: AbstractEndCondition
@@ -70,37 +90,46 @@ end
 struct BufferDensityThreshold{T} <: AbstractEndCondition
     val::T
 end
+struct TimeThreshold{T} <: AbstractEndCondition
+    val::T
+end
 
-# Moults happen at a length ratio from the start of the instar,
-# otherwise the allocation of the stage defines what ends it
-scaled_end_condition(stage, tr::Moult, par, trans, start) =
-    LengthThreshold(start.l * sqrt(moult_ratio(tr, par)))
-scaled_end_condition(stage, tr::AbstractTransition, par, trans, start) =
-    scaled_end_condition(allocation(stage), tr, par, trans, start)
-scaled_end_condition(::Maturing, tr::AbstractTransition, par, trans, start) =
+# `start` holds the `state` and scaled time `τ` at the start of the stage
+scaled_end_condition(stage, tr, par, trans, start) =
+    scaled_end_condition(end_trigger(stage, tr), stage, tr, par, trans, start)
+scaled_end_condition(::LengthRatio, stage, tr, par, trans, start) =
+    LengthThreshold(start.state.l * sqrt(moult_ratio(tr, par)))
+scaled_end_condition(::FixedDuration, stage, tr, par, trans, start) =
+    TimeThreshold(start.τ + stage_duration(stage, par) * par.k_M)
+scaled_end_condition(::Maturing, stage, tr, par, trans, start) =
     MaturityThreshold(scaled_maturity_threshold(tr, par))
-scaled_end_condition(::Reproducing, tr::AbstractTransition, par, trans, start) =
+scaled_end_condition(::Reproducing, stage, tr, par, trans, start) =
     BufferDensityThreshold(scaled_buffer_threshold(par, trans[Birth()].state.l))
 
-end_condition(stage, tr::Moult, par, trans, start) =
-    LengthThreshold(start.L * sqrt(moult_ratio(tr, par)))
-end_condition(stage, tr::AbstractTransition, par, trans, start) =
-    end_condition(allocation(stage), tr, par, trans, start)
-end_condition(::Maturing, tr::AbstractTransition, par, trans, start) =
+# `start` holds the `state` and time `t` at the start of the stage
+end_condition(stage, tr, par, trans, start) =
+    end_condition(end_trigger(stage, tr), stage, tr, par, trans, start)
+end_condition(::LengthRatio, stage, tr, par, trans, start) =
+    LengthThreshold(start.state.L * sqrt(moult_ratio(tr, par)))
+# TODO: the duration is at T_ref, so should be in physiological time
+end_condition(::FixedDuration, stage, tr, par, trans, start) =
+    TimeThreshold(start.t + ustrip(u"d", stage_duration(stage, par)))
+end_condition(::Maturing, stage, tr, par, trans, start) =
     MaturityThreshold(maturity_threshold(tr, par))
-function end_condition(::Reproducing, tr::AbstractTransition, par, trans, start)
+function end_condition(::Reproducing, stage, tr, par, trans, start)
     (; κ, g, E_G, L_m) = par
     v_Rj = scaled_buffer_threshold(par, trans[Birth()].L / L_m)
     # Unscale v_R / l^3 to [E_R]
     return BufferDensityThreshold(v_Rj * (1 - κ) * E_G / κ)
 end
 
-distance(c::MaturityThreshold, state::NamedTuple{K}) where K =
+distance(c::MaturityThreshold, state::NamedTuple{K}, t) where K =
     :v_H in K ? c.val - state.v_H : ustrip(c.val - state.E_H)
-distance(c::LengthThreshold, state::NamedTuple{K}) where K =
+distance(c::LengthThreshold, state::NamedTuple{K}, t) where K =
     :l in K ? c.val - state.l : ustrip(c.val - state.L)
-distance(c::BufferDensityThreshold, state::NamedTuple{K}) where K =
+distance(c::BufferDensityThreshold, state::NamedTuple{K}, t) where K =
     :v_R in K ? c.val - state.v_R / state.l^3 : ustrip(c.val - state.E_R / state.L^3)
+distance(c::TimeThreshold, state, t) = c.val - t
 
 # Changes to the state on entering a stage.
 # Larval structure becomes pupal reserve with efficiency κ_V,

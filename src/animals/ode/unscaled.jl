@@ -116,7 +116,7 @@ end
 function transition_callback(stage, tr::AbstractTransition, par, trans, start, template)
     condition = end_condition(stage, tr, par, trans, start)
     event = CallbackReconstructor(template) do u, t, i
-        distance(condition, u.metabolism)
+        distance(condition, u.metabolism, t)
     end
     return ContinuousCallback(event, terminate!)
 end

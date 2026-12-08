@@ -23,8 +23,8 @@ export Simulator
 export DEBAnimal
 export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
 export LifeCycle, LifeStages, Transitions, Dimorphic
-export Fertilisation, Birth, MaturityLevel, Weaning, Metamorphosis, Puberty, Maturity, Ultimate, Moult, Pupation, Emergence
-export Embryo, Foetus, Baby, Juvenile, Adult, Instar, Pupa, Imago
+export Fertilisation, Birth, Weaning, Puberty, Maturity, Ultimate, Moult, Pupation, Emergence, Onset, Completion
+export Embryo, Foetus, Baby, Juvenile, Metamorphosis, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
 export AtTemperature, Weighted

@@ -173,6 +173,15 @@ struct Imago{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
 """
+    Metamorphosis <: AbstractLifeStageOptionalFeeding
+    Metamorphosis{Morph,Feeding}([val])
+
+A period of metamorphosis of fixed duration, e.g. in leptocephalus larvae.
+"""
+struct Metamorphosis{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
+    val::T
+end
+"""
     Instar{N,Morph,Allocation} <: AbstractLifeStageFeeding
     Instar{N,Morph,Allocation}([val])
 
@@ -244,9 +253,6 @@ the mothers body to a `Baby`, `Juvenile`, `Instar`.
 struct Birth{T} <: AbstractTransition{T}
     val::T
 end
-struct MaturityLevel{T} <: AbstractTransition{T}
-    val::T
-end
 """
     Weaning <: AbstractTransition
 
@@ -265,13 +271,32 @@ struct Puberty{T} <: AbstractTransition{T}
     val::T
 end
 """
-    Metamorphosis <: AbstractTransition
+    Onset{X} <: AbstractTransition
 
-A transition of morphological change, often during puberty (??)
+    Onset{X}([val])
+
+Transition at the onset of `X`, a life stage or morph type,
+e.g. `Onset{Metamorphosis}()` or `Onset{V1Morph}()`.
 """
-struct Metamorphosis{T} <: AbstractTransition{T}
+struct Onset{X,T} <: AbstractTransition{T}
     val::T
 end
+Onset{X}(val::T=nothing) where {X,T} = Onset{X,T}(val)
+ConstructionBase.constructorof(::Type{<:Onset{X}}) where X = Onset{X}
+
+"""
+    Completion{X} <: AbstractTransition
+
+    Completion{X}([val])
+
+Transition at the completion of `X`, a life stage or morph type,
+e.g. `Completion{Metamorphosis}()` or `Completion{V1Morph}()`.
+"""
+struct Completion{X,T} <: AbstractTransition{T}
+    val::T
+end
+Completion{X}(val::T=nothing) where {X,T} = Completion{X,T}(val)
+ConstructionBase.constructorof(::Type{<:Completion{X}}) where X = Completion{X}
 # What is this for...
 struct Maturity{T} <: AbstractTransition{T}
     val::T

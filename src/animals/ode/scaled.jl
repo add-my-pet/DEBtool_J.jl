@@ -54,7 +54,7 @@ end
 function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, start, template)
     condition = scaled_end_condition(stage, tr, pars, trans, start)
     event = CallbackReconstructor(template) do u, t, i
-        distance(condition, u)
+        distance(condition, u, t)
     end
     return ContinuousCallback(event, terminate!)
 end

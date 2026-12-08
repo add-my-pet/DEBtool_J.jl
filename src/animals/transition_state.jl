@@ -82,11 +82,10 @@ function ode_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    start = previous.val.state
-    state = scaled_stage_entry(stage, start, pars)
+    state = scaled_stage_entry(stage, previous.val.state, pars)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    callback = scaled_transition_callback(stage, at, pars, trans, start, state)
+    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
     problem = ODEProblem(state_reconstructor, (previous.val.τ, 1e20), rebuild(stage, mbe))
     sol = solve(problem, Tsit5();

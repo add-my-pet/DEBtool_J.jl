@@ -42,7 +42,7 @@ function _simulate_stages(s, sr, mbe, t, start, trans, sols, (stage, transition)
     # Simulate the female
     transition = _female(transition)
     state = merge(start, (; metabolism=stage_entry(stage, start.metabolism, par)))
-    callback = transition_callback(stage, transition, par, trans, start.metabolism, state)
+    callback = transition_callback(stage, transition, par, trans, (; state=start.metabolism, t), state)
     # The stage defines the rates, the transition ends the stage
     problem = ODEProblem{false}(sr, SVector(Flatten.flatten(state, AbstractFloat)), (t, last(tspan)), rebuild(stage, mbe))
     sol = solve(problem, solver; callback, abstol, reltol)

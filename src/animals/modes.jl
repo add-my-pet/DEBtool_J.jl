@@ -59,10 +59,11 @@ stx_animal(;
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
-# TODO the juvenile is a fixed duration non-feeding stage
 ssj_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
+        Juvenile() => Onset{Metamorphosis}(),
+        Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}(),
         Juvenile() => Puberty(),
         Adult() => Ultimate(),
     ),
@@ -79,7 +80,7 @@ sbp_animal(;
 abj_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        Juvenile{V1Morph,Feeding}() => Metamorphosis(),
+        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
         Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
         Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
     ),
@@ -96,8 +97,8 @@ abp_animal(;
 asj_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        Juvenile() => MaturityLevel(),
-        Juvenile{V1Morph,Feeding}() => Metamorphosis(),
+        Juvenile() => Onset{V1Morph}(),
+        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
         Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
         Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
     ),
