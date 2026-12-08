@@ -26,7 +26,7 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
 
     count(x -> x <= zero(x), positive_pars) > 0 && return false, SomeNegativeOrZero
     p.p_T < zero(p.p_T) && return false, SomeNegative
-    p.E_Hb >= p.E_Hp && return false, MaturityLevelsNoIncrease
+    p.E_Hb >= p.E_Hp && return false, MaturityLevelsDontIncrease
     p.f > 1 && return false, KappaGreaterThan1 # This seems wrong
     count(x -> x >= oneunit(x), larger_than_one_pars) > 0 && return false, KappaGreaterThan1
     c.κ_G >= 1 && return false, GrowthEfficiencyGreaterThan1
@@ -253,7 +253,7 @@ function compute_male_params(model::DEBAnimal, par)
     # TODO better detection here
     if haskey(par, :z_m)
         (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, κ, y_E_V, v_Hpm) = par
-        p_Am = z_m * p_M / κ             # J/d.cm^2, {p_Am} spec assimilation flux
+        p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
         E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
         g = E_G / (κ * E_m)              # -, energy investment ratio
         m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity

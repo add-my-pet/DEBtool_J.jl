@@ -1,27 +1,26 @@
-# No e for birth
-init_scaled_state(::DEBAnimal) = nothing
-init_scaled_state(::DEBAnimal{<:StandardFoetalDiapause}) = (v_H=1e-20, l=1e-20, aging=()) # aging_init(o))
+# Initial state at fertilisation, from the first life stage.
+# An egg embryo is only solved in closed form, so has no ODE state.
+init_scaled_state(::AbstractLifeStage) = nothing
+init_scaled_state(::Foetus) = (v_H=1e-20, e=1.0, l=1e-20, aging=())
 
-function d_scaled(state, at::Birth, τ) # τ: scaled time since start development
-    par = at.val.par
-    (; v_H, l) = state
-    (; g, k, v_Hb, f) = par
-    s_F = haskey(at.val.par, :s_F) ? par.s_F : 1e10
-    f = getattime(at.val.environment, :food, τ)
+# A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
+function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start development
+    par = stage.val.par
+    (; v_H, e, l) = state
+    (; g, k) = par
+    s_F = haskey(par, :s_F) ? par.s_F : 1e10
+    f = s_F * getattime(stage.val.environment, :food, τ) # -, scaled functional response
 
-    l_i = s_F * f # -, scaled ultimate length
-    f = s_F * f   # -, scaled functional response
-
-    dl = (g / 3) * (l_i - l) / (f + g)  # d/d τ l
+    dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
-    return (; v_H=dv_H, l=dl, aging=d_scaled_aging(state, at, τ))
+    return (; v_H=dv_H, e=zero(e), l=dl, aging=d_scaled_aging(state, stage, τ))
 end
-function d_scaled(state, at::AbstractTransition, τ)
-    par = at.val.par
-    (; g, k, v_Hb, l_T) = par
+function d_scaled(state, stage::AbstractLifeStage, τ)
+    par = stage.val.par
+    (; g, k, l_T) = par
     (; v_H, e, l) = state
 
-    f = getattime(at.val.environment, :food, τ)
+    f = getattime(stage.val.environment, :food, τ)
 
     ρ = g * (e / l - 1 - l_T / l) / (e + g) # -, spec growth rate
 
@@ -29,7 +28,7 @@ function d_scaled(state, at::AbstractTransition, τ)
     dl = l * ρ / 3 # -, d/d τ l
     dv_H = e * l^2 * (l + g) / (e + g) - k * v_H # -, d/d τ v_H
 
-    return (; v_H=dv_H, e=de, l=dl, aging=d_scaled_aging(state, at, τ))
+    return (; v_H=dv_H, e=de, l=dl, aging=d_scaled_aging(state, stage, τ))
 end
 
 scaled_transition_callback(tr::AbstractTransition, model, template) = 
@@ -56,12 +55,12 @@ scaled_transition_event(::Ultimate, model, template) = CallbackReconstructor(tem
 end
 
 """
-    d_scaled_aging(state, at::AbstractTransition, τ)
+    d_scaled_aging(state, stage::AbstractLifeStage, τ)
 
 # Arguments
 
 - `state`
-- `at`: An transition wrapper struct holding a `MetabolismBehaviorEnvironment` object for the simulation.
+- `stage`: A life stage wrapper holding a `MetabolismBehaviorEnvironment` object.
 - 'τ': scaled time since birth
 
 ## State variables for `aging` field
@@ -72,10 +71,10 @@ end
 - 't':   -, scaled cumulative survival
 
 """
-d_scaled_aging(state, at::AbstractTransition, τ) = d_scaled_aging(state.aging, state, at, τ)
-d_scaled_aging(::Tuple{}, state, at::AbstractTransition, τ) = ()
-function d_scaled_aging(aging::NamedTuple, state, at::AbstractTransition, τ)
-    par = at.val.par
+d_scaled_aging(state, stage::AbstractLifeStage, τ) = d_scaled_aging(state.aging, state, stage, τ)
+d_scaled_aging(::Tuple{}, state, stage::AbstractLifeStage, τ) = ()
+function d_scaled_aging(aging::NamedTuple, state, stage::AbstractLifeStage, τ)
+    par = stage.val.par
     thinning = false # TODO 
     (; f, g, s_G, h_a, k_M) = par
     h_a = h_a / k_M^2 # scale

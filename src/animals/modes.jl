@@ -95,7 +95,7 @@ transitions(model::DEBAnimal) = transitions(lifecycle(model))
 
 # Define animal constructors for model types
 std_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
+    temperatureresponse = ArrheniusResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Juvenile() => Puberty(),
@@ -104,7 +104,7 @@ std_animal(;
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=std())
 stf_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
+    temperatureresponse = ArrheniusResponse(),
     lifecycle=LifeCycle(
         Foetus() => Birth(),
         Juvenile() => Puberty(),
@@ -113,7 +113,7 @@ stf_animal(;
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stf())
 stx_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
+    temperatureresponse = ArrheniusResponse(),
     lifecycle=LifeCycle(
         Foetus() => Birth(),
         Baby() => Weaning(),
@@ -123,23 +123,23 @@ stx_animal(;
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stx())
 ssj_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
-    lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile(NonFeeding()) => Puberty(),
-        Adult() => Ultimate(),
-    ),
-    kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=std())
-sbp_animal(; 
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
+    temperatureresponse = ArrheniusResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Juvenile() => Puberty(),
-        Adult(NonFeeding()) => Ultimate(),
+        Adult() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stx())
+) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=ssj())
+sbp_animal(; 
+    temperatureresponse = ArrheniusResponse(),
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile() => Puberty(),
+        Adult{NoGrowth,Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=sbp())
 # TODO: define lifecycle
 abj_animal(; kw...) = DEBAnimal(; kw..., mode=abj())
 abp_animal(; kw...) = DEBAnimal(; kw..., mode=abp())

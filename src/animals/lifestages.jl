@@ -387,7 +387,7 @@ Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage
 end
 Base.@assume_effects :foldable function _get(stages::T, sex::Sex{Nothing}) where T<:AbstractLifeSequence
     map(values(stages)) do stage
-        stage isa Dimorphic ? stage[sex] : stage
+        stage isa Dimorphic ? stage[sex].val : stage
     end |> Base.typename(T).wrapper
 end
 _get(x, y) = _match(x, y)

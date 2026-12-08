@@ -1,6 +1,9 @@
 """
-These methods calculate the state variables at each transition, 
+These methods calculate the state variables at each transition,
 e.g. birth or puberty, for fixed temperatures and at-liberty feeding.
+
+Each transition is computed from the life stage that precedes it,
+so methods dispatch on the `stage => transition` structure of the lifecycle.
 
 They may also calculate females and males separately when specified.
 """
@@ -10,93 +13,131 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
-    # Set the initial transition state, with τ at zero.
-    init = (Fertilisation((; state=init_scaled_state(o), τ=0.0)),)
-    # Reduce over all transitions, where each uses the state of the previous
-    states = foldl(values(lifecycle); init) do transition_states, (lifestage, transition)
-        # Get the previous transition state
-        prevstate = last(transition_states)
-        # Calculate the next transition state
-        transition_state = compute_transition_state(
-            transition, e, o, pars, Transitions(Base.tail(transition_states)), prevstate
-        )
-        # Add the new state to the previous tuple
+    first_stage = first(first(values(lifecycle)))
+    init = (Fertilisation((; state=init_scaled_state(first_stage), τ=0.0)),)
+    states = foldl(values(lifecycle); init) do transition_states, (stage, transition)
+        previous = last(transition_states)
+        trans = Transitions(Base.tail(transition_states))
+        transition_state = compute_transition_state(stage, transition, e, o, pars, trans, previous)
         (transition_states..., transition_state)
     end
-    # Remove the init state my returning the tail of the tuple, in a Transitions object
+    # Remove the init state
     return Transitions(Base.tail(states)...)
 end
 ###############################################################################################################
 # Handle Dimorphism: split the transition to Female and Male
 function compute_transition_state(
-    d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state
+    stage::AbstractLifeStage, d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state
 )
     Dimorphic(
-        compute_transition_state(d.a, e, o, pars, ts[basetypeof(d.a)()], state), 
-        compute_transition_state(d.b, e, o, pars, ts[basetypeof(d.b)()], state),
+        compute_transition_state(stage, d.a, e, o, pars, ts[Female()], state),
+        compute_transition_state(stage, d.b, e, o, pars, ts[Male()], state),
     )
 end
 function compute_transition_state(
-    d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
+    stage::AbstractLifeStage, d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
 )
     Dimorphic(
-        compute_transition_state(d.a, e, o, pars, ts[basetypeof(state.a)()], state.a), 
-        compute_transition_state(d.b, e, o, pars, ts[basetypeof(state.b)()], state.b),
+        compute_transition_state(stage, d.a, e, o, pars, ts[Female()], state.a),
+        compute_transition_state(stage, d.b, e, o, pars, ts[Male()], state.b),
     )
 end
 function compute_transition_state(
-    t::AbstractTransition, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
+    stage::AbstractLifeStage, t::AbstractTransition, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
 )
     Dimorphic(
-        compute_transition_state(t, e, o, pars, ts, state.a), 
-        compute_transition_state(e, t, o, pars, ts, state.b),
+        compute_transition_state(stage, Female(t), e, o, pars, ts[Female()], state.a),
+        compute_transition_state(stage, Male(t), e, o, pars, ts[Male()], state.b),
     )
 end
 ###############################################################################################################
 #  Unwrap Female transitions
-compute_transition_state(sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state) =
-    Female(compute_transition_state(sex.val, e, o, pars, ts, state))
-compute_transition_state(sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Female) =
-    Female(compute_transition_state(sex.val, e, o, pars, ts, state.val))
+compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state) =
+    Female(compute_transition_state(stage, sex.val, e, o, pars, ts, state))
+compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Female) =
+    Female(compute_transition_state(stage, sex.val, e, o, pars, ts, state.val))
 #  Unwrap Male transitions, and use male parameters
-compute_transition_state(sex::Male, e::AbstractEstimator, o, pars, ts::Transitions, state) =
-    Male(compute_transition_state(sex.val, e, o, merge(pars, pars.male), ts, state))
-compute_transition_state(sex::Male, e::AbstractEstimator, o, pars, ts::Transitions, state::Male) =
-    Male(compute_transition_state(sex.val, e, o, merge(pars, pars.male), ts, state.val))
-###############################################################################################################
-# This is the actual transition state code!
-# Time from Fertilisation to Birth is calculated with scaled_age function.
-function compute_transition_state(
-    at::Birth, e::AbstractEstimator, o::DEBAnimal{<:Standard}, 
-    pars, trans::Transitions, previous::AbstractTransition
-)
-    (; L_m, del_M, k_M, ω, f, v_Hb) = pars
-    (; τ, l, info) = scaled_age(at, pars, f)
-    derived = metrics(l, τ, τ, pars)
-    # TODO calculate aging properly here
-    state = (; v_H=v_Hb, e=1.0, l, aging=aging_init(o))
-    # TODO: τ has two meanings, since fertilisations and conception
-    Birth((; state, τ, derived))
+function compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state)
+    male_pars = merge(pars, pars.male)
+    male_state = rescale_to_male(state, pars.z / male_pars.z)
+    Male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
 end
-function compute_transition_state(
-    at::Puberty, e::AbstractEstimator, o::DEBAnimal{<:Standard},
+compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
+    Male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
+
+rescale_to_male(t::AbstractTransition, s) =
+    rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))
+_rescale_state(::Nothing, s) = nothing
+_rescale_state(st::NamedTuple, s) =
+    merge(st, (; l=st.l * s), haskey(st, :e) ? (; e=st.e * s) : (;))
+###############################################################################################################
+# Any stage => transition is solved with the scaled ODE, unless a closed form method exists for its structure
+compute_transition_state(
+    stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
+    pars, trans::Transitions, previous::AbstractTransition
+) = ode_transition_state(stage, at, e, o, pars, trans, previous)
+
+function ode_transition_state(
+    stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    (; L_m, del_M, k_M, ω, l_T, g, f) = pars
-    birth = trans[Birth()]
+    state = previous.val.state
+    env = ConstantEnvironment(; food=scaled_food(stage, pars))
+    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
+    callback = scaled_transition_callback(at, o, state)
+    state_reconstructor = StateReconstructor(d_scaled, state, nothing)
+    problem = ODEProblem(state_reconstructor, (previous.val.τ, 1e20), rebuild(stage, mbe))
+    sol = solve(problem, Tsit5();
+        save_everystep=false, save_start=false, save_end=false,
+        abstol=1e-9, reltol=1e-9,
+        callback,
+    )
+    state = to_obj(state_reconstructor, sol[1])
+    τ = sol.t[1]
+    derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
+    return rebuild(at, (; state, τ, derived))
+end
 
-    # TODO clean this up
+# A foetus is supplied by the mother at the maximum rate
+scaled_food(::Foetus, pars) = oneunit(pars.f)
+scaled_food(::AbstractLifeStage, pars) = pars.f
+
+birth_τ(::Birth, trans, τ) = τ
+birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
+###############################################################################################################
+# Closed form solutions for specific stage structures
+
+# Isomorphic embryo developing from an egg
+function compute_transition_state(
+    stage::Embryo{Isomorph}, at::Birth, e::AbstractEstimator, o::DEBAnimal,
+    pars, trans::Transitions, previous::AbstractTransition
+)
+    (; f, v_Hb) = pars
+    (; τ, l, info) = scaled_age(at, pars, f)
+    # Reserve density at birth equals that of the mother
+    state = (; v_H=v_Hb, e=f, l, aging=aging_init(o))
+    return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))
+end
+# Isomorphic feeding juvenile from birth to puberty.
+# Only valid when reserve density is in equilibrium with food,
+# otherwise e.g. rescaled males are solved with the ODE.
+function compute_transition_state(
+    stage::Juvenile{Isomorph,Feeding}, at::Puberty, e::AbstractEstimator, o::DEBAnimal,
+    pars, trans::Transitions, previous::Birth
+)
+    (; l_T, g, f, v_Hp) = pars
+    previous.val.state.e == f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
+    l_b = previous.val.state.l
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
-    l_d = l_i - birth.state.l
-
-    l, info = compute_length(at, pars, birth.state.l)
-    τ = previous.val.τ + log(l_d / (l_i - l)) / ρ_B
-
-    return Puberty((; state=(; l), τ, derived=metrics(l, τ, birth.τ, pars)))
+    l, info = compute_length(at, pars, l_b)
+    τ = previous.val.τ + log((l_i - l_b) / (l_i - l)) / ρ_B
+    state = (; v_H=v_Hp, e=f, l, aging=())
+    return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))
 end
+# Isomorphic feeding adult grows towards ultimate length f - l_T
 function compute_transition_state(
-    at::Ultimate, e::AbstractEstimator, o::DEBAnimal, 
+    stage::Adult{Isomorph,Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
     (; f, l_T, L_m, del_M, ω, h_a, k_M) = pars
@@ -107,68 +148,11 @@ function compute_transition_state(
     Lw = L / del_M                 # cm, ultimate plastron length
     Ww = wet_weight(L, f, ω)
     # TODO this merge is awful fix and explain scaling of h_a
-    pars_tm = merge(pars, (; h_a=h_a / k_M^2)) 
+    pars_tm = merge(pars, (; h_a=h_a / k_M^2))
     (; τ) = scaled_mean_age(Ultimate(), e, pars_tm, l_b) # -, scaled mean life span at T_ref
     a = τ / k_M
     t = (τ - τ_b) / k_M               # d, time since birth at puberty
-    # @show (τ, t, a)
     return Ultimate((; state=(; l), τ, derived=(; l, L, Lw, Ww, t, a)))
-end
-###############################################################################################################
-# ODE base transition state
-function compute_transition_state(
-    at::Birth, e::AbstractEstimator, o::DEBAnimal{<:StandardFoetalDiapause}, 
-    pars, trans::Transitions, previous::AbstractTransition
-)
-    (; g, k, l_T, k_M, del_M, L_m, ω, f, v_Hb) = pars
-    state = previous.val.state
-    f_0b = 1.0 # embryo development is independent of nutritional state of the mother
-    env = ConstantEnvironment(; food = f_0b)
-    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    # TODO give these numbers names
-    tspan = (0.0, 1e10)
-    callback = scaled_transition_callback(Birth(), o, state)
-    solver = Tsit5()
-    state_reconstructor = StateReconstructor(d_scaled, state, nothing)
-    problem = ODEProblem(state_reconstructor, tspan, rebuild(at, mbe))
-
-    # solve the ODE, and return the solution object
-    sol = solve(problem, solver;
-        save_everystep=false, save_start=false, save_end=false,
-        # TODO make these config parameters? Why are they different to below?
-        abstol=1e-8, reltol=1e-8,
-        callback,
-    )
-    (; l, aging) = to_obj(state_reconstructor, sol[1])
-    state = (; v_H=v_Hb, e=f_0b, l, aging)
-    τ = sol.t[1]
-    derived = metrics(l, τ, τ, pars)
-    return Birth((; state, τ, derived))
-end
-function compute_transition_state(
-    at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal, 
-    pars, trans::Transitions, previous#::AbstractTransition
-)
-    (; g, k, l_T, k_M, del_M, L_m, ω, f) = pars
-
-    state = previous.val.state
-    callback = scaled_transition_callback(at, o, state)
-    state_reconstructor = StateReconstructor(d_scaled, state, nothing)
-    tspan = (previous.val.τ, 1e20)
-    env = ConstantEnvironment(; food=f)
-    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    problem = ODEProblem(state_reconstructor, tspan, rebuild(at, mbe))
-    solver = Tsit5()
-    sol = solve(problem, solver; 
-        save_everystep=false, save_start=false, save_end=false,
-        abstol=1e-9, reltol=1e-9,
-        callback,
-    )
-
-    state = to_obj(state_reconstructor, sol[1])
-    τ = sol.t[1]
-    derived = metrics(state.l, τ, trans[Birth()].τ, pars)
-    return rebuild(at, (; state, τ, derived))
 end
 
 function metrics(l, τ, τ_b, pars)

@@ -187,8 +187,8 @@ function predict_variate(us::Tuple, e::AbstractEstimator, o::DEBAnimal, pars, tr
     end
 end
 function predict_variate(u::AtTemperature, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC_main)
-    TC_data = tempcorr(temperatureresponse(o), u.t)
-    predict_variate(e, o, u.x, pars, transition_state, TC_data)
+    TC_data = tempcorr(temperatureresponse(o), pars, u.t)
+    predict_variate(u.val, e, o, pars, transition_state, TC_data)
 end
 predict_variate(u::Univariate, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(u.dependent, u.independent, e, o, pars, transition_state, TC)
@@ -203,13 +203,10 @@ function predict_variate(u::Multivariate{<:Temperature}, e::AbstractEstimator, o
         predict_variate(d, u.independent, e, o, pars, transition_state, TC)
     end
 end
-function predict_variate(dependent::Female, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
-    predict_variate(e, o, u.independent, d.val, pars, transition_state, TC)
-end
-function predict_variate(dependent::Male, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
-    pars_male = merge(pars, pars.male)
-    predict_variate(e, o, u.independent, d.val, pars_male, transition_state, TC)
-end
+predict_variate(dependent::Female, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(dependent.val, independent, e, o, pars, transition_state[Female()], TC)
+predict_variate(dependent::Male, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), transition_state[Male()], TC)
 function predict_variate(dependent::Length, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
     Lw_b = transition_state[Birth()].derived.Lw

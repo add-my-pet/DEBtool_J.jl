@@ -26,7 +26,7 @@ par = (;
     s_F=Const(1e10; units=nothing, label="Stress coefficient of foetal development"), 
     t_0=Param(39.3624; units=u"d", label="time at start development"), 
     # other parameters 
-    E_Hpm=Param(5.798e+08; units=u"J", label="maturity at puberty for males"), 
+    E_Hpm=Param(2.287e+06; units=u"J", label="maturity at puberty for males"), 
     f=Const(1; units=nothing, label="scaled functional response for 0-var data"), 
     f_tW=Const(1; units=nothing, label="scaled functional response for tW data"), 
     z_m=Param(9.4561; units=nothing, label="zoom factor for males"), 
@@ -34,13 +34,12 @@ par = (;
 
 organism=stx_animal(;
     temperatureresponse=ArrheniusResponse(),
-    # lifecycle=LifeCycle(
-    #     # TODO rethink how we write dimorphism
-    #     Foetus() => Dimorphic(Female(Birth()), Male(Birth())),
-    #     Baby() => Dimorphic(Female(Weaning()), Male(Weaning())),
-    #     Juvenile() => Dimorphic(Female(Puberty()), Male(Puberty())),
-    #     Adult() => Dimorphic(Female(Ultimate()), Male(Ultimate())),
-    # ),
+    lifecycle=LifeCycle(
+        Foetus() => Birth(),
+        Baby() => Dimorphic(Female(Weaning()), Male(Weaning())),
+        Juvenile() => Dimorphic(Female(Puberty()), Male(Puberty())),
+        Adult() => Dimorphic(Female(Ultimate()), Male(Ultimate())),
+    ),
 )
 
 (; organism, par)

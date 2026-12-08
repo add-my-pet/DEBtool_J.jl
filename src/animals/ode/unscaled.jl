@@ -8,7 +8,7 @@ end
 function initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment)
     (; par) = mbe
     l_b, info = compute_length(Birth(), par)
-    (; UE0) = initial_scaled_reserve(o.mode, par, l_b)
+    (; UE0) = initial_scaled_reserve(first(first(values(lifecycle(o)))), par, l_b)
     E_0 = UE0 * par.p_Am # J, energy in egg
 
     return (; E=E_0, L=l_b * u"cm", E_H=0.0u"J", E_R=0.0u"J") # initial conditions at fertilization
@@ -129,20 +129,16 @@ end
 # TODO: generalise this order so we can use > or <= etc ?
 function hasreached(target::AbstractTransition, query::AbstractTransition, animal)::Bool
     # Look through all the transitions, to see if target or query comes first
+    query = unwrap(query, Female())
     res = reduce(values(transitions(animal)); init=nothing) do result, t
-        t = unwrap(target, Female())
-        if result isa Bool 
-            result 
+        result isa Bool && return result
+        t = unwrap(unwrap(t, Female()), Female())
+        if t isa basetypeof(query)
+            false # query comes first (or is the target), so target is not yet reached
+        elseif t isa basetypeof(target)
+            true
         else
-            if t isa basetypeof(target)
-                false # We found the target before the query, so it must come afterwards (or be the same)
-            else
-                if t isa basetypeof(query)
-                    true
-                else
-                    nothing
-                end
-            end
+            nothing
         end
     end
     if isnothing(res)

@@ -3,8 +3,7 @@ using StaticArrays: @SVector
 EstimationData(;
     temperature=u"K"(39.0u"°C"),
     timesincefertilisation=(
-        Birth(78.0u"d"),
-        Ultimate(20.9 * 365.0u"d"),
+        Ultimate(9 * 365.0u"d"),
     ),
     timesincebirth=(
         Weaning(26.0u"d"),
@@ -15,7 +14,7 @@ EstimationData(;
     ),
     wetweight=(
         Birth(46.0u"g"),
-        Puberty(214.0u"g"),
+        Weaning(214.0u"g"),
         Ultimate(3900.0u"g"),
     ),
     gestation=(Gestation(30.0u"d"),),
