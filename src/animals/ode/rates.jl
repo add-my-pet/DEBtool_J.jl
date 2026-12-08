@@ -47,8 +47,9 @@ scaled_maturity_threshold(::Emergence, par) = par.v_He
 @generated moult_ratio(::Moult{N}, par) where N = :(par.$(Symbol(:s_, N)))
 
 # Scaled reproduction buffer density `v_R / l^3` that ends a reproducing stage:
-# a fraction `s_j` of the maximum for a larva accelerating from birth
-function scaled_buffer_threshold(par, l_b)
+# `v_Rj` (from E_Rj), or a fraction `s_j` of the maximum for a larva accelerating from birth
+scaled_buffer_threshold(par, l_b) = haskey(par, :v_Rj) ? par.v_Rj : _max_buffer_fraction(par, l_b)
+function _max_buffer_fraction(par, l_b)
     (; s_j, g) = par
     return s_j * (1 + l_b / g) / (1 - l_b)
 end

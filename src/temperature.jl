@@ -18,7 +18,7 @@ ArrheniusResponse(par::NamedTuple) = ArrheniusResponse(; par[(:T_ref, :T_A)]...)
     T_AL::TAL = nothing
 end
 LowTorporResponse(par::NamedTuple) =
-    LowAndHighTorporResponse(; par[(:T_ref, :T_A, :T_L, :T_AL)]...)
+    LowTorporResponse(; par[(:T_ref, :T_A, :T_L, :T_AL)]...)
 
 @kwdef struct HighTorporResponse{TR,TA,TH,TAH} <: AbstractTemperatureResponse
     T_ref::TR = nothing
@@ -26,8 +26,8 @@ LowTorporResponse(par::NamedTuple) =
     T_H::TH = nothing
     T_AH::TAH = nothing
 end
-HighTorporResponse(par::NamedTuple) = 
-    LowAndHighTorporResponse(; par[(:T_ref, :T_A, :T_H, :T_AH)]...)
+HighTorporResponse(par::NamedTuple) =
+    HighTorporResponse(; par[(:T_ref, :T_A, :T_H, :T_AH)]...)
 
 @kwdef struct LowAndHighTorporResponse{TR,TA,TL,TAL,TH,TAH} <: AbstractTemperatureResponse
     T_ref::TR = nothing
@@ -41,8 +41,8 @@ LowAndHighTorporResponse(par::NamedTuple) =
     LowAndHighTorporResponse(; par[(:T_ref, :T_A, :T_L, :T_AL, :T_H, :T_AH)]...)
 
 check_temp(tr::ArrheniusResponse, T) = true
-check_temp(tr::LowTorporResponse, T) = tr.T_H >= T
-check_temp(tr::HighTorporResponse, T) = tr.T_L <= T
+check_temp(tr::LowTorporResponse, T) = tr.T_L <= T
+check_temp(tr::HighTorporResponse, T) = tr.T_H >= T
 check_temp(tr::LowAndHighTorporResponse, T) = tr.T_L <= T && tr.T_H >= T
 
 # TODO add this check somehow, but not in the inner constructor
@@ -68,33 +68,33 @@ function tempcorr(model::ArrheniusResponse, T::Number)
     return s_A
 end
 function tempcorr(model::LowTorporResponse, T::Number)
-    (; T_ref, T_L, T_AL) = model # Arrh. temp for upper boundary
+    (; T_ref, T_L, T_AL) = model
     s_A = _arrenenius_factor(model, T)
-    s_L_ratio = _low_ratio(T_ref, T_L, T_A, T_AL)
+    s_L_ratio = _low_ratio(T_ref, T_L, T_AL, T)
     TC = s_A * ((T <= T_ref) * s_L_ratio + (T > T_ref))
     return TC
 end
 function tempcorr(model::HighTorporResponse, T::Number)
-    (; T_ref, T_H, T_AH) = model # Arrh. temp for upper boundary
+    (; T_ref, T_H, T_AH) = model
     s_A = _arrenenius_factor(model, T)
-    s_H_ratio = _high_ratio(T_ref, T_H, T_A, T_AH)
+    s_H_ratio = _high_ratio(T_ref, T_H, T_AH, T)
     TC = s_A * ((T >= T_ref) * s_H_ratio + (T < T_ref))
     return TC
 end
 function tempcorr(model::LowAndHighTorporResponse, T::Number)
     (; T_ref, T_L, T_AL, T_H, T_AH) = model
     s_A = _arrenenius_factor(model, T)
-    s_L_ratio = _low_ratio(T_ref, T_L, T_A, T_AL)
-    s_H_ratio = _high_ratio(T_ref, T_H, T_A, T_AH)
+    s_L_ratio = _low_ratio(T_ref, T_L, T_AL, T)
+    s_H_ratio = _high_ratio(T_ref, T_H, T_AH, T)
     TC = s_A * ((T <= T_ref) * s_L_ratio + (T > T_ref) * s_H_ratio)
     return TC
 end
 
 _arrenenius_factor(p, T) = exp(p.T_A / p.T_ref - p.T_A ./ T)
 
-_low_ratio(T_ref, T_L, T_A, T_AL) = 
+_low_ratio(T_ref, T_L, T_AL, T) =
     (1 + exp(T_AL / T_ref - T_AL / T_L)) / (1 + exp(T_AL / T - T_AL / T_L))
 
-_high_ratio(T_ref, T_H, T_A, T_AH) = 
+_high_ratio(T_ref, T_H, T_AH, T) =
     (1 + exp(T_AH / T_H - T_AH / T_ref)) / (1 + exp(T_AH / T_H - T_AH / T))
 
