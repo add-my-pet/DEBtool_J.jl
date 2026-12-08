@@ -30,7 +30,8 @@ export Female, Male
 export AtTemperature, Weighted
 export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
-export Standard, Accelerated, Hemimetabolous, Holometabolous
+export Standard, Hemimetabolous, Holometabolous
+export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding
 export std, stf, stx, sbp, abj, abp, asj, hep, hex, hax
 export std_animal, stf_animal, stx_animal, sbp_animal, 
     abj_animal, abp_animal, asj_animal, 

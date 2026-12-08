@@ -69,7 +69,7 @@ StaticArrays.SVector(sr::StateReconstructor) = SVector(values(sr))
 StaticArrays.SArray(sr::StateReconstructor) = SVector(values(sr))
 
 SciMLBase.ODEProblem(sr::StateReconstructor, tspan::Tuple, p) =
-    SciMLBase.ODEProblem(sr, SVector(sr), tspan, p)
+    SciMLBase.ODEProblem{false}(sr, SVector(sr), tspan, p)
 
 struct CallbackReconstructor{C,T}
     callback::C

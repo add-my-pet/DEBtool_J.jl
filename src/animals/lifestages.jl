@@ -12,6 +12,21 @@ struct NoGrowth <: AbstractMorph end
 # struct VHalf <: AbstractMorph end
 
 """
+    Accelerated{M<:AbstractMorph} <: AbstractMorph
+
+Morph `M` with a fixed acceleration factor `s_M`, inherited from a preceding `V1Morph` stage.
+"""
+struct Accelerated{M<:AbstractMorph} <: AbstractMorph end
+
+"""
+    acceleration(morph, state)
+
+The acceleration factor `s_M` of a morph: fixed at 1 without acceleration.
+"""
+acceleration(::Union{Accelerated,V1Morph}, state) = state.s_M
+acceleration(::AbstractMorph, state) = 1.0
+
+"""
     AbstractFeeding
 
 Abstract supertype for feeding modes.
@@ -333,8 +348,21 @@ Holds a sequence of `AbstractLifeStage`.
 end
 LifeStages(args::AbstractLifeStage...) = LifeStages(args)
 
-lifestages(lc::LifeCycle) = lifeStages(map(first, values(lc)))
+lifestages(lc::LifeCycle) = LifeStages(map(first, values(lc)))
 lifestages(ls::LifeStages) = ls
+
+"""
+    stage_before(lifecycle::LifeCycle, transition::AbstractTransition)
+
+Returns the life stage that ends with `transition`.
+"""
+stage_before(lc::LifeCycle, t::AbstractTransition) = _stage_before(t, values(lc)...)
+_stage_before(t, (stage, transition), rest...) =
+    _is_transition(transition, t) ? stage : _stage_before(t, rest...)
+_stage_before(t) = throw(ArgumentError("No stage ends with $(basetypeof(t))"))
+_is_transition(x::Dimorphic, t) = _is_transition(x.a, t)
+_is_transition(x::Sex, t) = _is_transition(x.val, t)
+_is_transition(x, t) = x isa basetypeof(t)
 
 function Base.getindex(stages::Union{AbstractLifeSequence,Dimorphic,Sex}, stage)
     out = _get(stages, stage)
@@ -359,31 +387,17 @@ end
 Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Int)
     values(stages)[stage]
 end
-Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Union{AbstractLifeStage,AbstractTransition})
-    # Get the stage in stages matching `stage`
-    out = foldl(values(stages); init=nothing) do acc, x
-        if isnothing(acc)
-            _match(x, stage)
-        else
-            acc # found just return it
-        end
-    end
-    if isnothing(out)
-        return _get(stages, Female(stage))
-    else
-        return out
-    end
+function _get(stages::AbstractLifeSequence, stage::Union{AbstractLifeStage,AbstractTransition})
+    out = _first_match(stage, values(stages)...)
+    return isnothing(out) ? _get(stages, Female(stage)) : out
 end
-Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Union{Sex,Dimorphic})
-    # Get the stage in stages matching `stage`
-    out = foldl(values(stages); init=nothing) do acc, x
-        if isnothing(acc)
-            _match(x, stage)
-        else
-            acc # found just return it
-        end
-    end
-    return out
+_get(stages::AbstractLifeSequence, stage::Union{Sex,Dimorphic}) =
+    _first_match(stage, values(stages)...)
+
+_first_match(stage) = nothing
+function _first_match(stage, x, rest...)
+    m = _match(x, stage)
+    return isnothing(m) ? _first_match(stage, rest...) : m
 end
 Base.@assume_effects :foldable function _get(stages::T, sex::Sex{Nothing}) where T<:AbstractLifeSequence
     map(values(stages)) do stage

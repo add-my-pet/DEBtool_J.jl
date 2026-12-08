@@ -151,8 +151,8 @@ end
 # -, multiplication factor for v and {p_Am}
 # TODO: do this without specifying L_s or L_b - just L and e.g. lifestages[Birth()].L
 # Then it would be generalised to any lifestage.
-acceleration_factor(::Accelerated{<:Isomorph,<:MaturityLevel}, p, L) = p.accelerating ? L / p.L_s : p.s_M
-acceleration_factor(::Accelerated{<:Isomorph,<:Birth}, p, L) = p.accelerating ? L / p.L_b : p.s_M
+acceleration_factor(::AcceleratedMode{<:Isomorph,<:MaturityLevel}, p, L) = p.accelerating ? L / p.L_s : p.s_M
+acceleration_factor(::AcceleratedMode{<:Isomorph,<:Birth}, p, L) = p.accelerating ? L / p.L_b : p.s_M
 acceleration_factor(::Mode, pars, L) = 1.0 # Non-accelerating modes
 
 

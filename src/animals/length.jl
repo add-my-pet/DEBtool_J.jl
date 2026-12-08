@@ -66,7 +66,7 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     b = real.(incomplete_beta_precalc.(x, f1)) ./ (3 .* g)
     t0 = xb * g * v_Hb
     i = 0
-    norm = 1 # make sure that we start Newton Raphson procedure
+    norm = 1.0 # make sure that we start Newton Raphson procedure
     ni = 100 # max number of iterations
 
     # TODO comment all of this
@@ -96,7 +96,6 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     if i == ni || lb < zero(lb) || lb > oneunit(lb) || isnan(norm) || isnan(lb) # no convergence
         # try to recover with a shooting method
         error("This branch has not been tested")
-        lb, info = get_lb2(p, eb)
     end
 
     info == false && @warn "no convergence of l_b"
@@ -124,29 +123,17 @@ function compute_length(at::Puberty, p::NamedTuple, l0::Number)
     a2 = ld^2 * (b2 + 3 * b3 * li) / (2 * rB - k)
     a3 = -b3 * ld^3 / (3 * rB - k)
 
-    if v_Hp > -a0
-        lp = NaN
-        info = false
-        error()
-        @warn "maturity at puberty cannot be reached"
-    elseif v_H0 > v_Hp
-        lp = 1
-        info = false
-        error()
-        @warn "initial maturity exceeds puberty threshold"
-    elseif k == oneunit(k)
-        info = true
-        lp = v_Hp^(1/3)
-        error()
-    end
+    v_Hp > -a0 && error("maturity at puberty cannot be reached")
+    v_H0 > v_Hp && error("initial maturity exceeds puberty threshold")
+    k == oneunit(k) && error("k == 1 is not implemented")
 
     # Find value of lp where f(lp) == 0
     bounds = (lb, li)
     v_Hja = v_H0 + a0 + a1 + a2 + a3
     lilj = 1 / (li - lb)
     krB = k / rB
-    f = lp -> _fn_length_at_puberty(lp, a0, a1, a2, a3, lilj, li, krB, v_Hja, v_Hp)
-    lp = solve(ZeroProblem(f, bounds), Bisection())
+    fn = lp -> _fn_length_at_puberty(lp, a0, a1, a2, a3, lilj, li, krB, v_Hja, v_Hp)
+    lp = solve(ZeroProblem(fn, bounds), Bisection())
     info = !isnan(lp)
 
     return lp, info

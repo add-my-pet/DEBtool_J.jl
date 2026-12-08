@@ -15,14 +15,15 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
     first_stage = first(first(values(lifecycle)))
     init = (Fertilisation((; state=init_scaled_state(first_stage), τ=0.0)),)
-    states = foldl(values(lifecycle); init) do transition_states, (stage, transition)
-        previous = last(transition_states)
-        trans = Transitions(Base.tail(transition_states))
-        transition_state = compute_transition_state(stage, transition, e, o, pars, trans, previous)
-        (transition_states..., transition_state)
-    end
+    states = _fold_transitions(e, o, pars, init, values(lifecycle)...)
     # Remove the init state
     return Transitions(Base.tail(states)...)
+end
+_fold_transitions(e, o, pars, states) = states
+function _fold_transitions(e, o, pars, states, (stage, transition), rest...)
+    trans = Transitions(Base.tail(states))
+    transition_state = compute_transition_state(stage, transition, e, o, pars, trans, last(states))
+    return _fold_transitions(e, o, pars, (states..., transition_state), rest...)
 end
 ###############################################################################################################
 # Handle Dimorphism: split the transition to Female and Male
@@ -100,7 +101,9 @@ end
 
 # A foetus is supplied by the mother at the maximum rate
 scaled_food(::Foetus, pars) = oneunit(pars.f)
-scaled_food(::AbstractLifeStage, pars) = pars.f
+scaled_food(stage::AbstractLifeStage, pars) = scaled_food(feeding(stage), pars)
+scaled_food(::Feeding, pars) = pars.f
+scaled_food(::NoFeeding, pars) = zero(pars.f)
 
 birth_τ(::Birth, trans, τ) = τ
 birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
@@ -115,35 +118,48 @@ function compute_transition_state(
     (; f, v_Hb) = pars
     (; τ, l, info) = scaled_age(at, pars, f)
     # Reserve density at birth equals that of the mother
-    state = (; v_H=v_Hb, e=f, l, aging=aging_init(o))
+    state = (; v_H=v_Hb, e=f, l, s_M=1.0, aging=())
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))
 end
 # Isomorphic feeding juvenile from birth to puberty.
-# Only valid when reserve density is in equilibrium with food,
+# Only valid with reserve density in equilibrium with food,
 # otherwise e.g. rescaled males are solved with the ODE.
 function compute_transition_state(
     stage::Juvenile{Isomorph,Feeding}, at::Puberty, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Birth
 )
     (; l_T, g, f, v_Hp) = pars
-    previous.val.state.e == f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
-    l_b = previous.val.state.l
+    s = previous.val.state
+    s.e == f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
-    l, info = compute_length(at, pars, l_b)
-    τ = previous.val.τ + log((l_i - l_b) / (l_i - l)) / ρ_B
-    state = (; v_H=v_Hp, e=f, l, aging=())
+    l, info = compute_length(at, pars, s.l)
+    τ = previous.val.τ + log((l_i - s.l) / (l_i - l)) / ρ_B
+    state = (; v_H=v_Hp, e=f, l, s_M=s.s_M, aging=())
     return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))
 end
-# Isomorphic feeding adult grows towards ultimate length f - l_T
+# Isomorphic feeding adult grows towards ultimate length s_M * (f - l_T)
 function compute_transition_state(
-    stage::Adult{Isomorph,Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
+    stage::Adult{<:Union{Isomorph,Accelerated{Isomorph}},Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    (; f, l_T, L_m, del_M, ω, h_a, k_M) = pars
+    (; f, l_T) = pars
+    s_M = acceleration(morph(stage), previous.val.state)
+    return ultimate_state(s_M * (f - l_T), s_M, e, pars, trans)
+end
+# Adults that do not grow stay at their length at the start of the stage
+function compute_transition_state(
+    stage::Adult{<:Union{NoGrowth,Accelerated{NoGrowth}}}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
+    pars, trans::Transitions, previous::AbstractTransition
+)
+    s_M = acceleration(morph(stage), previous.val.state)
+    return ultimate_state(previous.val.state.l, s_M, e, pars, trans)
+end
+
+function ultimate_state(l, s_M, e::AbstractEstimator, pars, trans::Transitions)
+    (; f, L_m, del_M, ω, h_a, k_M) = pars
     l_b = trans[Birth()].state.l
     τ_b = trans[Birth()].τ
-    l = f - l_T                    # -, scaled ultimate length
     L = L_m * l                    # cm, ultimate structural length at f
     Lw = L / del_M                 # cm, ultimate plastron length
     Ww = wet_weight(L, f, ω)
@@ -152,7 +168,7 @@ function compute_transition_state(
     (; τ) = scaled_mean_age(Ultimate(), e, pars_tm, l_b) # -, scaled mean life span at T_ref
     a = τ / k_M
     t = (τ - τ_b) / k_M               # d, time since birth at puberty
-    return Ultimate((; state=(; l), τ, derived=(; l, L, Lw, Ww, t, a)))
+    return Ultimate((; state=(; l, s_M), τ, derived=(; l, L, Lw, Ww, t, a)))
 end
 
 function metrics(l, τ, τ_b, pars)

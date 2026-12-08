@@ -1,38 +1,38 @@
-
 """
     compute_reproduction_rate(estimator, o::DEBAnimal, par, transitions)
 
-Calculates the reproduction rate in number of eggs per time
-for an individual given transition.
+Calculates the ultimate reproduction rate in number of offspring per time.
 
-## Returns
-
-- `R: n-vector with reproduction rates
-- `UE0`: scalar with scaled initial reserve
-- `info`: indicator with 1 for success, 0 otherwise
+The cost per offspring is determined by the first life stage,
+and the energy available by the adult stage that ends at `Ultimate`.
 """
-compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions) =
-    compute_reproduction_rate(lifecycle(o)[1][1], e, o, p, trans)
-function compute_reproduction_rate(stage::AbstractLifeStage, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions)
-    (; κ, κ_R, g, f, k_J, k_M, L_T, v, U_Hb, U_Hp) = p
-
-    L = trans[Ultimate()].derived.L
-
-    L_m = v / (k_M * g) # maximum length
-    k = k_J / k_M       # -, maintenance ratio
-
-    l_b = trans[Birth()].state.l
-    l_p = trans[Puberty()].state.l
-    L_b = l_b * L_m
-    L_p = l_p * L_m # structural length at birth, puberty
-
-    (; UE0) = initial_scaled_reserve(stage, p, l_b)
-
-    SC = f * L .^ 3 .* (g ./ L + (1 + L_T ./ L) / L_m) / (f + g)
+function compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions)
+    lc = lifecycle(o)
+    compute_reproduction_rate(first(first(values(lc))), stage_before(lc, Ultimate()), e, o, p, trans)
+end
+function compute_reproduction_rate(
+    first_stage::AbstractLifeStage, adult::Adult, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions
+)
+    (; κ, κ_R, k_J, U_Hp) = p
+    (; UE0) = initial_scaled_reserve(first_stage, p, trans[Birth()].state.l)
+    SC = scaled_mobilisation(morph(adult), p, trans[Ultimate()])
     SR = (1 - κ) * SC - k_J * U_Hp
-    R = (L >= L_p) .* κ_R .* SR ./ UE0 # set reprod rate of juveniles to zero
+    return κ_R * SR / UE0
+end
 
-    return R
+# Scaled mobilisation flux p_C/ {p_Am} at ultimate length, with growth
+function scaled_mobilisation(::AbstractMorph, p::NamedTuple, ultimate::NamedTuple)
+    (; g, f, L_T, L_m) = p
+    (; L) = ultimate.derived
+    (; s_M) = ultimate.state
+    return f * L^2 * (s_M * (g + L_T / L_m) + L / L_m) / (f + g)
+end
+# Without growth all assimilated reserve is mobilised
+function scaled_mobilisation(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTuple, ultimate::NamedTuple)
+    (; f) = p
+    (; L) = ultimate.derived
+    (; s_M) = ultimate.state
+    return f * s_M * L^2
 end
 
 """

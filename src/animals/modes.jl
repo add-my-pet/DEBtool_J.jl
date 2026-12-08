@@ -16,7 +16,7 @@ struct StandardNonFeedingJuvenile <: Mode end
 # sbp
 struct StandardGrowthCeasesAtPuberty <: Mode end
 # abj/asj/abp
-struct Accelerated{B<:AbstractMorph,St<:AbstractEvent,Sp<:AbstractEvent,A<:AbstractMorph} <: Mode
+struct AcceleratedMode{B<:AbstractMorph,St<:AbstractEvent,Sp<:AbstractEvent,A<:AbstractMorph} <: Mode
     before::B
     startevent::St
     stopevent::Sp
@@ -50,9 +50,9 @@ stf() = StandardFoetal()
 stx() = StandardFoetalDiapause()
 ssj() = StandardNonFeedingJuvenile()
 sbp() = StandardGrowthCeasesAtPuberty()
-abj() = Accelerated(Isomorph(), Birth(), Metamorphosis(), Isomorph())
-abp() = Accelerated(Isomorph(), Birth(), Puberty(), NoGrowth())
-asj() = Accelerated(Isomorph(), MaturityLevel(), Metamorphosis(), Isomorph())
+abj() = AcceleratedMode(Isomorph(), Birth(), Metamorphosis(), Isomorph())
+abp() = AcceleratedMode(Isomorph(), Birth(), Puberty(), NoGrowth())
+asj() = AcceleratedMode(Isomorph(), MaturityLevel(), Metamorphosis(), Isomorph())
 # TODO clarify these
 hep() = Hemimetabolous(NoFeeding())
 hex() = Holometabolous(NoFeeding())
@@ -140,10 +140,36 @@ sbp_animal(;
     ),
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=sbp())
-# TODO: define lifecycle
-abj_animal(; kw...) = DEBAnimal(; kw..., mode=abj())
-abp_animal(; kw...) = DEBAnimal(; kw..., mode=abp())
-asj_animal(; kw...) = DEBAnimal(; kw..., mode=asj())
+abj_animal(;
+    temperatureresponse = ArrheniusResponse(),
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile{V1Morph,Feeding}() => Metamorphosis(),
+        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
+        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=abj())
+abp_animal(;
+    temperatureresponse = ArrheniusResponse(),
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile{V1Morph,Feeding}() => Puberty(),
+        Adult{Accelerated{NoGrowth},Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=abp())
+asj_animal(;
+    temperatureresponse = ArrheniusResponse(),
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile() => MaturityLevel(),
+        Juvenile{V1Morph,Feeding}() => Metamorphosis(),
+        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
+        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=asj())
 hax_animal(; kw...) = DEBAnimal(; kw..., mode=hax())
 hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
 hex_animal(::Val{N}; 

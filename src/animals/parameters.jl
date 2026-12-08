@@ -249,6 +249,12 @@ end
     end
 end
 
+# Primary, compound and male parameters
+function all_parameters(model::DEBAnimal, primary_par)
+    par = merge(compound_parameters(model, primary_par), primary_par)
+    return merge(par, (; male=compute_male_params(model, par)))
+end
+
 function compute_male_params(model::DEBAnimal, par)
     # TODO better detection here
     if haskey(par, :z_m)
