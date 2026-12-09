@@ -34,9 +34,11 @@ par = (;
     del_M_L=Const(0.22; units=nothing, label="shape coefficient for larva"),
     f=Const(1.0; units=nothing, label="scaled functional response for 0-var data"),
     k_E=Param(2.674e-09; units=u"1/d", label="reserve turnover rate"),
-    s_1=Param(1.7751; units=nothing, label="stress at instar 1: L_1^2/ L_b^2"),
-    s_2=Param(2.9578; units=nothing, label="stress at instar 2: L_2^2/ L_1^2"),
-    s_3=Param(3.714; units=nothing, label="stress at instar 3: L_3^2/ L_2^2"),
+    moult_ratios=(
+        Param(1.7751; units=nothing, label="stress at instar 1: L_1^2/ L_b^2"),
+        Param(2.9578; units=nothing, label="stress at instar 2: L_2^2/ L_1^2"),
+        Param(3.714; units=nothing, label="stress at instar 3: L_3^2/ L_2^2"),
+    ),
 )
 
 organism = hax_animal(; temperatureresponse=LowAndHighTorporResponse())
