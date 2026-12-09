@@ -12,6 +12,21 @@ struct NoGrowth <: AbstractMorph end
 # struct VHalf <: AbstractMorph end
 
 """
+    Accelerated{M<:AbstractMorph} <: AbstractMorph
+
+Morph `M` with a fixed acceleration factor `s_M`, inherited from a preceding `V1Morph` stage.
+"""
+struct Accelerated{M<:AbstractMorph} <: AbstractMorph end
+
+"""
+    acceleration(morph, state)
+
+The acceleration factor `s_M` of a morph: fixed at 1 without acceleration.
+"""
+acceleration(::Union{Accelerated,V1Morph}, state) = state.s_M
+acceleration(::AbstractMorph, state) = 1.0
+
+"""
     AbstractFeeding
 
 Abstract supertype for feeding modes.
@@ -30,6 +45,51 @@ struct Feeding <: AbstractFeeding end
 Specifies that an `AbstractLifeStage` does not feed.
 """
 struct NoFeeding <: AbstractFeeding end
+
+"""
+    AbstractAllocation
+
+Abstract supertype for the allocation of the `1 - κ` fraction of mobilised reserve.
+"""
+abstract type AbstractAllocation end
+"""
+    Maturing <: AbstractAllocation
+
+Allocation to maturity, ending at a maturity threshold.
+"""
+struct Maturing <: AbstractAllocation end
+"""
+    AbstractBufferThreshold
+
+Abstract supertype for the reproduction buffer threshold that ends a reproducing stage.
+"""
+abstract type AbstractBufferThreshold end
+"""
+    BufferDensity <: AbstractBufferThreshold
+
+The stage ends when buffer density reaches the parameter `E_Rj`, J/cm^3.
+"""
+struct BufferDensity <: AbstractBufferThreshold end
+"""
+    MaximumBufferFraction <: AbstractBufferThreshold
+
+The stage ends when buffer density reaches the fraction `s_j` of its maximum,
+for a larva reproducing from birth.
+"""
+struct MaximumBufferFraction <: AbstractBufferThreshold end
+
+"""
+    Reproducing{T} <: AbstractAllocation
+
+    Reproducing()
+    Reproducing{BufferDensity}()
+    Reproducing{MaximumBufferFraction}()
+
+Allocation to the reproduction buffer. `T` is the `AbstractBufferThreshold`
+that ends the stage, or `Nothing` for stages not ended by the buffer, like `Adult`.
+"""
+struct Reproducing{T<:Union{Nothing,AbstractBufferThreshold}} <: AbstractAllocation end
+Reproducing() = Reproducing{Nothing}()
 
 """
     AbstractLifeStage
@@ -139,17 +199,37 @@ struct Imago{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
 """
-    Instar{N} <: AbstractLifeStageFeeding
-    Instar{N}(; morph)
+    Metamorphosis <: AbstractLifeStageOptionalFeeding
+    Metamorphosis{Morph,Feeding}([val])
 
-A numbered lifestage for insect instars.
+A period of metamorphosis of fixed duration, e.g. in leptocephalus larvae.
 """
-struct Instar{N,M,T} <: AbstractLifeStageFeeding{M,T}
+struct Metamorphosis{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
-Instar{N,M}(val=nothing) where {N,M} = Instar{N,M}(val)
+"""
+    Instar{N,Morph,Allocation} <: AbstractLifeStageFeeding
+    Instar{N,Morph,Allocation}([val])
 
-ConstructionBase.constructorof(::Type{<:Instar{N,M}}) where {N,M} = Instar{N}
+A numbered lifestage for insect instars.
+`Allocation` is `Maturing` or `Reproducing`, and has no default.
+"""
+struct Instar{N,M,A<:AbstractAllocation,T} <: AbstractLifeStageFeeding{M,T}
+    val::T
+end
+Instar{N,M,A}(val::T=nothing) where {N,M,A,T} = Instar{N,M,A,T}(val)
+
+ConstructionBase.constructorof(::Type{<:Instar{N,M,A}}) where {N,M,A} = Instar{N,M,A}
+
+"""
+    allocation(stage::AbstractLifeStage)
+
+Where the `1 - κ` fraction of mobilised reserve goes in a life stage:
+`Maturing()` or `Reproducing()`. Only `Instar` stages can be either.
+"""
+allocation(::AbstractLifeStage) = Maturing()
+allocation(::Union{Adult,Imago}) = Reproducing()
+allocation(::Instar{<:Any,<:Any,A}) where A = A()
 
 # TODO put this in a better place
 struct Gestation{T}
@@ -199,9 +279,6 @@ the mothers body to a `Baby`, `Juvenile`, `Instar`.
 struct Birth{T} <: AbstractTransition{T}
     val::T
 end
-struct MaturityLevel{T} <: AbstractTransition{T}
-    val::T
-end
 """
     Weaning <: AbstractTransition
 
@@ -220,13 +297,32 @@ struct Puberty{T} <: AbstractTransition{T}
     val::T
 end
 """
-    Metamorphosis <: AbstractTransition
+    Onset{X} <: AbstractTransition
 
-A transition of morphological change, often during puberty (??)
+    Onset{X}([val])
+
+Transition at the onset of `X`, a life stage or morph type,
+e.g. `Onset{Metamorphosis}()` or `Onset{V1Morph}()`.
 """
-struct Metamorphosis{T} <: AbstractTransition{T}
+struct Onset{X,T} <: AbstractTransition{T}
     val::T
 end
+Onset{X}(val::T=nothing) where {X,T} = Onset{X,T}(val)
+ConstructionBase.constructorof(::Type{<:Onset{X}}) where X = Onset{X}
+
+"""
+    Completion{X} <: AbstractTransition
+
+    Completion{X}([val])
+
+Transition at the completion of `X`, a life stage or morph type,
+e.g. `Completion{Metamorphosis}()` or `Completion{V1Morph}()`.
+"""
+struct Completion{X,T} <: AbstractTransition{T}
+    val::T
+end
+Completion{X}(val::T=nothing) where {X,T} = Completion{X,T}(val)
+ConstructionBase.constructorof(::Type{<:Completion{X}}) where X = Completion{X}
 # What is this for...
 struct Maturity{T} <: AbstractTransition{T}
     val::T
@@ -256,6 +352,17 @@ struct Moult{N,T} <: AbstractTransition{T}
     val::T
 end
 Moult{N}(val::V=nothing) where {N,V} = Moult{N,V}(val)
+
+"""
+    Pupation <: AbstractTransition
+
+    Pupation([val])
+
+Transition of an insect larva to a `Pupa`.
+"""
+struct Pupation{T} <: AbstractTransition{T}
+    val::T
+end
 
 """
     Emergence <: AbstractTransition
@@ -333,8 +440,23 @@ Holds a sequence of `AbstractLifeStage`.
 end
 LifeStages(args::AbstractLifeStage...) = LifeStages(args)
 
-lifestages(lc::LifeCycle) = lifeStages(map(first, values(lc)))
+lifestages(lc::LifeCycle) = LifeStages(map(first, values(lc)))
 lifestages(ls::LifeStages) = ls
+
+first_stage(lc::LifeCycle) = first(first(values(lc)))
+
+"""
+    stage_before(lifecycle::LifeCycle, transition::AbstractTransition)
+
+Returns the life stage that ends with `transition`.
+"""
+stage_before(lc::LifeCycle, t::AbstractTransition) = _stage_before(t, values(lc)...)
+_stage_before(t, (stage, transition), rest...) =
+    _is_transition(transition, t) ? stage : _stage_before(t, rest...)
+_stage_before(t) = throw(ArgumentError("No stage ends with $(basetypeof(t))"))
+_is_transition(x::Dimorphic, t) = _is_transition(x.a, t)
+_is_transition(x::Sex, t) = _is_transition(x.val, t)
+_is_transition(x, t) = x isa basetypeof(t)
 
 function Base.getindex(stages::Union{AbstractLifeSequence,Dimorphic,Sex}, stage)
     out = _get(stages, stage)
@@ -359,35 +481,21 @@ end
 Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Int)
     values(stages)[stage]
 end
-Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Union{AbstractLifeStage,AbstractTransition})
-    # Get the stage in stages matching `stage`
-    out = foldl(values(stages); init=nothing) do acc, x
-        if isnothing(acc)
-            _match(x, stage)
-        else
-            acc # found just return it
-        end
-    end
-    if isnothing(out)
-        return _get(stages, Female(stage))
-    else
-        return out
-    end
+function _get(stages::AbstractLifeSequence, stage::Union{AbstractLifeStage,AbstractTransition})
+    out = _first_match(stage, values(stages)...)
+    return isnothing(out) ? _get(stages, Female(stage)) : out
 end
-Base.@assume_effects :foldable function _get(stages::AbstractLifeSequence, stage::Union{Sex,Dimorphic})
-    # Get the stage in stages matching `stage`
-    out = foldl(values(stages); init=nothing) do acc, x
-        if isnothing(acc)
-            _match(x, stage)
-        else
-            acc # found just return it
-        end
-    end
-    return out
+_get(stages::AbstractLifeSequence, stage::Union{Sex,Dimorphic}) =
+    _first_match(stage, values(stages)...)
+
+_first_match(stage) = nothing
+function _first_match(stage, x, rest...)
+    m = _match(x, stage)
+    return isnothing(m) ? _first_match(stage, rest...) : m
 end
 Base.@assume_effects :foldable function _get(stages::T, sex::Sex{Nothing}) where T<:AbstractLifeSequence
     map(values(stages)) do stage
-        stage isa Dimorphic ? stage[sex] : stage
+        stage isa Dimorphic ? stage[sex].val : stage
     end |> Base.typename(T).wrapper
 end
 _get(x, y) = _match(x, y)

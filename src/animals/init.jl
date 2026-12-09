@@ -1,10 +1,9 @@
-
 """
-    initial_scaled_reserve(mode, par, l_b)
+    initial_scaled_reserve(stage, par, l_b)
 
-Gets initial scaled reserve
+Scaled initial reserve invested in one offspring, determined by its first life stage.
 
-- `mode`: model type
+- `stage`: first life stage, e.g. `Embryo` for an egg or `Foetus`
 - `par`: parameters
 - `l_b`: scaled length at birth
 
@@ -12,39 +11,29 @@ Gets initial scaled reserve
 
 `NamedTuple` with fields:
 
-- `U0`: n-vector with initial scaled reserve: M_E^0/ {J_EAm} or E^0/ {p_Am}
-- `L_b`: n-vector with length at birth
-- `info`: n-vector with 1's if successful, 0's otherwise
-
-# Remarks
-
-Like `get_ue0` but output is scaled to dimensional quantities
+- `UE0`: scaled initial reserve: M_E^0/ {J_EAm} or E^0/ {p_Am}
+- `L_b`: length at birth
+- `info`: `true` if successful
 """
-function initial_scaled_reserve(mode::AbstractStandardFoetalMode, p::NamedTuple, l_b::Number)
-    error("Not tested")
-    q = (; g, k=k_J / k_M, v_Hb)
-    (; l_b, info) = get_lb(mode, q)
-    (; l_b, info)
-end
-function initial_scaled_reserve(mode::Mode, p::NamedTuple, l_b::Number)
-    (; v_Hb, g, k_M, v, f) = p
-    info = true
+function initial_scaled_reserve(stage::Embryo, p::NamedTuple, l_b::Number)
+    (; g, k_M, v, f) = p
     L_b = l_b * v / k_M / g
-    uE_0 = get_ue0(mode, p, f, l_b)
+    uE_0 = get_ue0(stage, p, f, l_b)
     UE0 = uE_0 * v^2 / g^2 / k_M^3
-    return (; UE0, L_b, info)
+    return (; UE0, L_b, info=true)
+end
+# Scaled cost per foetus
+function initial_scaled_reserve(stage::Foetus, p::NamedTuple, l_b::Number)
+    (; g, k_M, v, f) = p
+    L_b = l_b * v / k_M / g
+    UE0 = L_b^3 * (f + g) / v * (1 + 3 * l_b / 4 / f)
+    return (; UE0, L_b, info=true)
 end
 
-# TODO: rename this - initial_reserve ?
-function get_ue0(::Mode, p::NamedTuple, eb, l_b)
+# Scaled initial reserve of an egg
+function get_ue0(::Embryo, p::NamedTuple, eb, l_b)
     (; g) = p # energy investment ratio
     # TODO: explain math here
     xb = g / (eb + g)
     return (3 * g / (3 * g * xb^(1 / 3) / l_b - real(incomplete_beta(zero(xb), xb))))^3
-end
-function get_ue0(::AbstractStandardFoetalMode, p::NamedTuple, eb, l_b)
-    (; g) = p
-    # TODO: explain math here
-    uEb = eb * l_b^3 / g
-    return uEb + l_b^3 + 3 * l_b^4 / 4 / g
 end

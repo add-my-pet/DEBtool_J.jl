@@ -34,14 +34,16 @@ par = (;
     del_M = Param(0.37458; units=nothing, label = "shape coefficient for head capsule of larva"), 
     f = Const(1; units=nothing, label = "scaled functional response for 0-var data"), 
     h_b = Param(0.026977; units=u"1/d", label = "background hazard during larval stage"), 
-    s_1 = Param(3.1494; units=nothing, label = "stress at instar 1: L_1^2/ L_b^2"), 
-    s_2 = Param(2.2664; units=nothing, label = "stress at instar 2: L_2^2/ L_1^2"), 
-    s_3 = Param(2.2905; units=nothing, label = "stress at instar 3: L_3^2/ L_2^2"), 
-    s_4 = Param(2.6563; units=nothing, label = "stress at instar 4: L_4^2/ L_3^2"), 
-    s_5 = Param(2.891; units=nothing, label = "stress at instar 5: L_5^2/ L_4^2"), 
+    s_n = (
+        Param(3.1494; units=nothing, label = "stress at instar 1: L_1^2/ L_b^2"), 
+        Param(2.2664; units=nothing, label = "stress at instar 2: L_2^2/ L_1^2"), 
+        Param(2.2905; units=nothing, label = "stress at instar 3: L_3^2/ L_2^2"), 
+        Param(2.6563; units=nothing, label = "stress at instar 4: L_4^2/ L_3^2"), 
+        Param(2.891; units=nothing, label = "stress at instar 5: L_5^2/ L_4^2"),
+    ),
 )
 
-organism = hex_animal(5;
+organism = hex_animal(6;
     temperatureresponse=LowAndHighTorporResponse(),
 )
 

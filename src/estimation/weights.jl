@@ -19,7 +19,7 @@ const DEFAULT_NUMBER_WEIGHT = 1.0
 
 # Weighted have pre-specified weights
 function _defaultweight(d::Weighted)
-    v = inner_val(d)
+    v = _innermost(d)
     if v isa Number
         return d.weight
     elseif v isa AbstractArray
@@ -29,6 +29,9 @@ function _defaultweight(d::Weighted)
         error("$v is not a valid type to add weight to")
     end
 end
+_innermost(d::Union{Data,Sex,AbstractTransition,AbstractLifeStage}) = _innermost(d.val)
+_innermost(d) = d
+
 _defaultweight(d::Data) = _defaultweight(d.val)
 _defaultweight(d::Univariate) = _defaultweight(d.dependent)
 _defaultweight(d::Multivariate) = map(_defaultweight, d.dependents)

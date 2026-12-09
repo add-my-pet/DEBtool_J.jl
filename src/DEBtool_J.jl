@@ -23,16 +23,16 @@ export Simulator
 export DEBAnimal
 export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
 export LifeCycle, LifeStages, Transitions, Dimorphic
-export Fertilisation, Birth, Weaning, Puberty, Maturity, Ultimate, Moult, Emergence
-export Embryo, Foetus, Baby, Juvenile, Adult, Instar, Pupa, Imago
+export Fertilisation, Birth, Weaning, Puberty, Maturity, Ultimate, Moult, Pupation, Emergence, Onset, Completion
+export Embryo, Foetus, Baby, Juvenile, Metamorphosis, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
 export AtTemperature, Weighted
 export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
-export Standard, Accelerated, Hemimetabolous, Holometabolous
-export std, stf, stx, sbp, abj, abp, asj, hep, hex, hax
-export std_animal, stf_animal, stx_animal, sbp_animal, 
+export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
+export Consistent, MatlabCompatible
+export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
 
@@ -63,6 +63,7 @@ include("animals/length.jl")
 include("animals/parameters.jl")
 include("animals/init.jl")
 include("animals/ode/utils.jl")
+include("animals/ode/rates.jl")
 include("animals/ode/scaled.jl")
 include("animals/ode/unscaled.jl")
 

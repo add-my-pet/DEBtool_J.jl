@@ -1,63 +1,3 @@
-# Modes
-
-# TODO: these act as markers for the life sequence,
-# and are used in function dispatch. 
-# Its not clear if they will be needed in the long term in this form.
-abstract type Mode end
-# std
-struct Standard <: Mode end
-abstract type AbstractStandardFoetalMode <: Mode end
-# stf
-struct StandardFoetal <: AbstractStandardFoetalMode end
-# stx
-struct StandardFoetalDiapause <: AbstractStandardFoetalMode end
-# ssj
-struct StandardNonFeedingJuvenile <: Mode end
-# sbp
-struct StandardGrowthCeasesAtPuberty <: Mode end
-# abj/asj/abp
-struct Accelerated{B<:AbstractMorph,St<:AbstractEvent,Sp<:AbstractEvent,A<:AbstractMorph} <: Mode
-    before::B
-    startevent::St
-    stopevent::Sp
-    after::A
-end
-
-"""
-    Hemimetabolous(feeding::AbstractFeeding)
-
-abp = Hemimetabolous{Feeding}
-hep = Hemimetabolous{NotFeeding}
-"""
-struct Hemimetabolous{F} <: Mode
-    feeding::F
-end
-
-"""
-    Holometabolous(feeding::AbstractFeeding)
-
-unnamed = Holometabolous{Feeding}
-hax = Holometabolous{NoFeeding}
-hex = Holometabolous{NoFeeding} (but maybe its not worth converting)
-"""
-struct Holometabolous{F} <: Mode
-    feeding::F
-end
-
-# Here we map old model definitions to new types with clearer names
-std() = Standard()
-stf() = StandardFoetal()
-stx() = StandardFoetalDiapause()
-ssj() = StandardNonFeedingJuvenile()
-sbp() = StandardGrowthCeasesAtPuberty()
-abj() = Accelerated(Isomorph(), Birth(), Metamorphosis(), Isomorph())
-abp() = Accelerated(Isomorph(), Birth(), Puberty(), NoGrowth())
-asj() = Accelerated(Isomorph(), MaturityLevel(), Metamorphosis(), Isomorph())
-# TODO clarify these
-hep() = Hemimetabolous(NoFeeding())
-hex() = Holometabolous(NoFeeding())
-hax() = Holometabolous(Feeding())
-
 abstract type AbstractDEBAnimal <: AbstractDEBOrganism end
 
 # A DEBAnimal has one structure, itself
@@ -66,26 +6,48 @@ structures(a::AbstractDEBAnimal) = (a,)
 synthesizingunits(::AbstractDEBAnimal) = ()
 
 
-has(o::AbstractDEBAnimal, t::Union{AbstractTransition,AbstractLifeStage,Sex}) = has(lifecycle(o), t) 
+has(o::AbstractDEBAnimal, t::Union{AbstractTransition,AbstractLifeStage,Sex}) = has(lifecycle(o), t)
 temperatureresponse(model::AbstractDEBAnimal) = model.temperatureresponse
+
+"""
+    AbstractConvention
+
+How quantities are computed where MATLAB DEBtool is internally inconsistent.
+"""
+abstract type AbstractConvention end
+"""
+    Consistent <: AbstractConvention
+
+Compute all quantities consistently. The default.
+"""
+struct Consistent <: AbstractConvention end
+"""
+    MatlabCompatible <: AbstractConvention
+
+Reproduce MATLAB DEBtool add-my-pet predictions, including its inconsistencies:
+- male scaled maturities use the female `{p_Am}`.
+"""
+struct MatlabCompatible <: AbstractConvention end
 
 """
     DEBAnimal
 
 Animal object specifies lifestages, temperature response,
 reproduction and other animal traits and structure.
+
+Model behaviour follows from the structure of the `lifecycle`.
 """
-@kwdef struct DEBAnimal{M<:Mode,L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse} <: AbstractDEBOrganism
-    mode::M
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention} <: AbstractDEBOrganism
     lifecycle::L
-    temperatureresponse::TR
+    temperatureresponse::TR = ArrheniusResponse()
+    convention::C = Consistent()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
 end
 
-mode(model::DEBAnimal) = model.mode
 lifecycle(model::DEBAnimal) = model.lifecycle
+convention(model::DEBAnimal) = model.convention
 lifestates(model::DEBAnimal) = lifestages(lifecycle(model))
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # reproduction(model::DEBAnimal) = model.reproduction
@@ -93,27 +55,24 @@ transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # structures(model::DEBAnimal) = model.structures
 # reserves(model::DEBAnimal) = model.reserves
 
-# Define animal constructors for model types
+# Animal constructors with default lifecycles for the add-my-pet model types
 std_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Juvenile() => Puberty(),
         Adult() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=std())
+) = DEBAnimal(; lifecycle, kw...)
 stf_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Foetus() => Birth(),
         Juvenile() => Puberty(),
         Adult() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stf())
+) = DEBAnimal(; lifecycle, kw...)
 stx_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Foetus() => Birth(),
         Baby() => Weaning(),
@@ -121,40 +80,83 @@ stx_animal(;
         Adult() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stx())
+) = DEBAnimal(; lifecycle, kw...)
 ssj_animal(;
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        Juvenile(NonFeeding()) => Puberty(),
+        Juvenile() => Onset{Metamorphosis}(),
+        Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}(),
+        Juvenile() => Puberty(),
         Adult() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=std())
-sbp_animal(; 
-    temperatureresponse = Arrhenius1parTemperatureResponse(),
+) = DEBAnimal(; lifecycle, kw...)
+sbp_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Juvenile() => Puberty(),
-        Adult(NonFeeding()) => Ultimate(),
+        Adult{NoGrowth,Feeding}() => Ultimate(),
     ),
     kw...
-) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stx())
-# TODO: define lifecycle
-abj_animal(; kw...) = DEBAnimal(; kw..., mode=abj())
-abp_animal(; kw...) = DEBAnimal(; kw..., mode=abp())
-asj_animal(; kw...) = DEBAnimal(; kw..., mode=asj())
-hax_animal(; kw...) = DEBAnimal(; kw..., mode=hax())
-hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
-hex_animal(::Val{N}; 
+) = DEBAnimal(; lifecycle, kw...)
+abj_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        ntuple(Val{N}()) do n
-            Instar{n}() => Moult{n}()
-        end...,
-        Juvenile() => Metamorphosis(),
-        Imago(NoFeeding()) => Ultimate(),
+        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
+        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
+        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
     ),
     kw...
-) where N = DEBAnimal(; kw..., lifecycle, mode=hex())
-hep_animal(; kw...) = DEBAnimal(; kw..., mode=hep())
+) = DEBAnimal(; lifecycle, kw...)
+abp_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile{V1Morph,Feeding}() => Puberty(),
+        Adult{Accelerated{NoGrowth},Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+asj_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Juvenile() => Onset{V1Morph}(),
+        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
+        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
+        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+# Insects: the imago does not grow or feed, and reproduces from the buffer
+hep_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Instar{1,V1Morph,Maturing}() => Puberty(),
+        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+hax_animal(;
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        Instar{1,V1Morph,Maturing}() => Puberty(),
+        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Pupation(),
+        Pupa{Accelerated{Isomorph}}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+    ),
+    kw...
+) = DEBAnimal(; lifecycle, kw...)
+# The larva reproduces from birth, with `N` instars
+hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
+hex_animal(::Val{N};
+    lifecycle=LifeCycle(
+        Embryo() => Birth(),
+        ntuple(Val{N-1}()) do n
+            Instar{n,V1Morph,Reproducing{MaximumBufferFraction}}() => Moult{n}()
+        end...,
+        Instar{N,V1Morph,Reproducing{MaximumBufferFraction}}() => Pupation(),
+        Pupa{Accelerated{Isomorph}}() => Emergence(),
+        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+    ),
+    kw...
+) where N = DEBAnimal(; lifecycle, kw...)

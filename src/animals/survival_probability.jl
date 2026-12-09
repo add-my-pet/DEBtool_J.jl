@@ -42,16 +42,17 @@ To unscale:
 function compute_survival_probability(at::Birth, model, p;
     abstol=1e-9, reltol=1e-9, kw...
 )
-    compute_survival_probability(at, model.mode, p; abstol, reltol, kw...)
+    compute_survival_probability(at, first_stage(lifecycle(model)), p; abstol, reltol, kw...)
 end
-function compute_survival_probability(at::Birth, mode::typeof(std()), p; 
+function compute_survival_probability(at::Birth, stage::Embryo, p;
     solver=Tsit5(), kw...
 )
     # TODO is this s_G or S_G ??
-    (; g, k, v_Hb, h_a, s_G, h_B0b, ρ_N, f) = p
+    (; g, k, h_a, s_G, h_B0b, ρ_N, f) = p
+    v_Hb = scaled_maturity_threshold(Birth(), p)
     eb = 1.0
     l_b, info = compute_length(at, p; eb)
-    u_E0 = get_ue0(mode, p, eb, l_b)
+    u_E0 = get_ue0(stage, p, eb, l_b)
 
     # birth event where v_H > v_Hb
     function birth(ulvqhS, τ, integrator)
@@ -76,8 +77,8 @@ function compute_survival_probability(at::Birth, mode::typeof(std()), p;
     τ_b = sol.t[end] # TODO get τ from sol
     return _survival_probability_output(sol; τ_b, u_E0, l_b, info)
 end
-function compute_survival_probability(at::Birth, mode::typeof(stf()), p; kw...)
-    (; u_E0, l_b, τ_b, info) = get_ue0(mode, p)
+function compute_survival_probability(at::Birth, stage::Foetus, p; kw...)
+    (; u_E0, l_b, τ_b, info) = get_ue0(stage, p)
 
     # TODO: why 1e-9 and 1.0
     elvqhS_0 = @SVector[f, 1e-9, 0.0, 0.0, 0.0, 1.0, 0.0] # initial value
@@ -102,7 +103,8 @@ end
 
 # ode's for change of embryo state
 function d_ulvqhS(ulvqhS::AbstractVector, p::NamedTuple, τ::Number)
-    (; g, k, v_Hb, h_a, s_G, h_B0b, ρ_N) = p
+    (; g, k, h_a, s_G, h_B0b, ρ_N) = p
+    v_Hb = scaled_maturity_threshold(Birth(), p)
     u_E, l, v_H, q, h, S = ulvqhS
 
     q = max(zero(q), q)
@@ -124,7 +126,8 @@ function d_ulvqhS(ulvqhS::AbstractVector, p::NamedTuple, τ::Number)
 end
 # Foetal
 function d_elvqhS(elvqhS::AbstractVector, p::NamedTuple, τ::Number)
-    (; g, k, v_Hb, h_a, s_G, h_B0b, ρ_N) = p
+    (; g, k, h_a, s_G, h_B0b, ρ_N) = p
+    v_Hb = scaled_maturity_threshold(Birth(), p)
     e, l, v_H, q, h, S = elvqhS
     q = max(zero(q), q)
     h = max(zero(h), h)
