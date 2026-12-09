@@ -42,8 +42,8 @@ scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par)
 # Duration of a metamorphosis stage
 stage_duration(::Metamorphosis, par) = par.t_sj
 
-# Ratio of squared lengths at the end and start of instar `N`, from the `moult_ratios` tuple
-moult_ratio(::Moult{N}, par) where N = par.moult_ratios[N]
+# Ratio of squared lengths at the end and start of instar `N`, from the tuple of instar stress coefficients `s_n`
+moult_ratio(::Moult{N}, par) where N = par.s_n[N]
 
 # Scaled reproduction buffer density `v_R / l^3` that ends a reproducing stage, from `E_Rj`
 scaled_buffer_threshold(::Reproducing{BufferDensity}, par, l_b) =

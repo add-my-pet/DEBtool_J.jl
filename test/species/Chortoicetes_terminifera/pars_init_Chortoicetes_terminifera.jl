@@ -34,7 +34,7 @@ par = (;
     T_L = Const(261.15; units=u"K", label = "lower boundary"), 
     del_M = Param(0.1744; units=nothing, label = "shape coefficient"), 
     f = Const(1; units=nothing, label = "scaled functional response for 0-var data"), 
-    moult_ratios = (Param(1.788; units=nothing, label = "stress at instar 1: L_1^2/ L_b^2"),),
+    s_n = (Param(1.788; units=nothing, label = "stress at instar 1: L_1^2/ L_b^2"),),
     # s_2 = Param(1.5374; units=nothing, label = "stress at instar 1: L_2^2/ L_1^2"), 
     # s_3 = Param(1.6226; units=nothing, label = "stress at instar 1: L_3^2/ L_2^2"), 
     # s_4 = Param(2.2073; units=nothing, label = "stress at instar 1: L_4^2/ L_3^2"), 

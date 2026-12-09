@@ -34,7 +34,7 @@ par = (;
     del_M = Param(0.37458; units=nothing, label = "shape coefficient for head capsule of larva"), 
     f = Const(1; units=nothing, label = "scaled functional response for 0-var data"), 
     h_b = Param(0.026977; units=u"1/d", label = "background hazard during larval stage"), 
-    moult_ratios = (
+    s_n = (
         Param(3.1494; units=nothing, label = "stress at instar 1: L_1^2/ L_b^2"), 
         Param(2.2664; units=nothing, label = "stress at instar 2: L_2^2/ L_1^2"), 
         Param(2.2905; units=nothing, label = "stress at instar 3: L_3^2/ L_2^2"), 
