@@ -15,18 +15,18 @@ struct SymmetricMeanAbsoluteErrorLoss <: AbstractLoss end
 # Data are compared per data set, a number or an array, and the losses summed.
 function loss(lf::AbstractLoss, predicted_u, data_u, _, weights)
     # Strip all units, forcing conversions to the units in `data`
-    datatuple_u = struct2vector(data_u, data_u)
-    predicted = map(_ustriptodata, struct2vector(predicted_u, data_u), datatuple_u)
+    datatuple_u = observed(data_u)
+    predicted = map(_ustriptodata, observed(predicted_u), datatuple_u)
     data = map(_ustrip, datatuple_u)
     return sum(map((xs...) -> loss(lf, xs...), data, predicted, weights))
 end
 function loss(lf::AbstractLossWithMeans, predicted_u, data_u, meandata_u, weights)
     # Strip all units, forcing conversions to the units in `data`
-    datatuple_u = struct2vector(data_u, data_u)
-    predictedtuple_u = struct2vector(predicted_u, data_u)
+    datatuple_u = observed(data_u)
+    predictedtuple_u = observed(predicted_u)
     predicted = map(_ustriptodata, predictedtuple_u, datatuple_u)
     data = map(_ustrip, datatuple_u)
-    meanpredicted = map(_ustriptodata, struct2means(predicted_u, data_u), meandata_u)
+    meanpredicted = map(_ustriptodata, map(mean, predictedtuple_u), meandata_u)
     meandata = map(_ustrip, meandata_u)
     return sum(map((xs...) -> loss(lf, xs...), data, meandata, predicted, meanpredicted, weights))
 end

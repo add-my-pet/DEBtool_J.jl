@@ -272,51 +272,25 @@ end
 
 # Data comparision and means ###################################################
 
-# Used to compare observation data and model preditions.
-# TODO: this is pretty ugly, largely adapted from the matlab.
-# It could be rewritten from scratch to be less confusing
-function struct2vector(data::EstimationFields, ref::EstimationFields)
-    combined = _combine(data, ref)
-    return Flatten.flatten(combined, LEAF)
-end
-function struct2means(data::EstimationFields, ref::EstimationFields)
-    meanstruct = _mean(data, ref)
-    return Flatten.flatten(meanstruct, LEAF)
-end
+"""
+    observed(x)
 
-# Data sets are compared as numbers or arrays, not flattened further
-const LEAF = Union{Number,AbstractArray}
-const SELECT = Union{LEAF,ExperimentalCondition,Univariate}
+The observed values of data, predictions or weights as a flat tuple, with a
+number or array for each data set. Independent variables, conditions and other
+context are left out, so data and their predictions line up.
+"""
+observed(x::Number) = (x,)
+observed(x::AbstractArray{<:Number}) = (x,)
+observed(::Nothing) = ()
+observed(xs::Union{Tuple,NamedTuple,AbstractArray}) = _flatten_tuple(map(observed, Tuple(xs)))
+observed(x::EstimationFields) = _flatten_tuple(map(k -> observed(getfield(x, k)), fieldnames(EstimationFields)))
+observed(u::Univariate) = observed(u.dependent)
+observed(u::Multivariate) = observed(u.dependents)
+# Data, contexts, sexes and transitions wrap their values in `val`
+observed(x) = observed(x.val)
+_flatten_tuple(xs) = (Iterators.flatten(xs)...,)
 
-function _combine(data::EstimationFields, refs::EstimationFields)
-    map(Flatten.flatten(data, SELECT), Flatten.flatten(refs, SELECT)) do d, ref
-        _combine(d, ref)
-    end |> x -> Flatten.flatten(x, LEAF)
-end
-_combine(x::Number, ref::AbstractArray) = map(_ -> x, ref)
-_combine(x::AbstractArray, ref::AbstractArray) = x
-_combine(x::Number, ref::Number) = x
-_combine(x::Pair, ref::Pair) = x
-_combine(x::ExperimentalCondition, ref::ExperimentalCondition) = _combine(only(Flatten.flatten(x.val, SELECT)), only(Flatten.flatten(ref.val, SELECT)))
-_combine(x::Univariate, ref::Univariate) = _combine(only(Flatten.flatten(x.dependent, SELECT)), only(Flatten.flatten(ref.dependent, SELECT)))
-_combine(x::AbstractArray, ref::Univariate) = _combine(x, only(Flatten.flatten(ref.dependent, SELECT)))
-_combine(x::Number, ref::Univariate) = _combine(x, only(Flatten.flatten(ref.dependent, SELECT)))
-_combine(x::AbstractArray, ref::ExperimentalCondition) = _combine(x, ref.val)
-_combine(x::Number, ref::ExperimentalCondition) = _combine(x, ref.val)
-
-function _mean(xs::EstimationFields, refs::EstimationFields)
-    map(Flatten.flatten(xs, SELECT), Flatten.flatten(refs, SELECT)) do x, ref
-        _mean(x, ref)
-    end |> x -> Flatten.flatten(x, LEAF)
-end
-_mean(x::Number, ref::AbstractArray) = map(_ -> x, ref)
-_mean(x::AbstractArray, ref::AbstractArray) = (m = mean(x); map(_ -> m, ref))
-_mean(x::Number, ref::Number) = x * 1.0
-_mean(x::ExperimentalCondition, ref::ExperimentalCondition) = _mean(only(Flatten.flatten(x.val, SELECT)), only(Flatten.flatten(ref.val, SELECT)))
-_mean(x::Univariate, ref::Univariate) = _mean(only(Flatten.flatten(x.dependent, SELECT)), only(Flatten.flatten(ref.dependent, SELECT)))
-_mean(x::AbstractArray, ref::Univariate) = _mean(x, only(Flatten.flatten(ref.dependent, SELECT)))
-_mean(x::Number, ref::Univariate) = _mean(x, only(Flatten.flatten(ref.dependent, SELECT)))
-_mean(x::AbstractArray, ref::ExperimentalCondition) = _mean(x, only(Flatten.flatten(ref.val, SELECT)))
-_mean(x::Number, ref::ExperimentalCondition) = _mean(x, only(Flatten.flatten(ref.val, SELECT)))
+# Data sets that get weights
+const SELECT = Union{Number,AbstractArray,ExperimentalCondition,Univariate}
 
 

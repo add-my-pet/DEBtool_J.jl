@@ -92,8 +92,8 @@ function estimate(estimator::Estimator, model, par, data::EstimationData)
     check_feasible(estimator, model, stripparams(par), data.data)
 
     # Precalculate data means and weights
-    meandatavec = struct2means(data.data, data.data)
-    weightsvec = struct2means(data.weights, data.data)
+    meandatavec = map(mean, observed(data.data))
+    weightsvec = observed(data.weights)
     return _estimate_inner(estimator, model, par, data, meandatavec, weightsvec)
 end
 
