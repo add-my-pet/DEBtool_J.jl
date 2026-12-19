@@ -360,20 +360,26 @@ resolve(::ParameterRef{K}, pars) where K = getproperty(pars, K)
 """
     AtTemperature(temperature, val)
 
-A wrapper type to specify that observed data was at a different 
+A wrapper type to specify that observed data was at a different
 temperature to the default for the observations.
+
+`temperature` is a number, or an [`AbstractForcing`](@ref) such as
+[`LinearSeries`](@ref) or [`Seasonal`](@ref) for temperatures that vary
+over the time of the observations.
 
 # Example
 
 ```julia
 AtTemperature(22.0u"°C", Birth(2.0u"cm"))
+AtTemperature(Seasonal(; mean=15.0u"°C", amplitude=8.0u"K", phase=10.0u"d"),
+    Univariate(Time(u"d"), Length(u"cm"), data))
 ```
 """
-struct AtTemperature{T<:Number,V} <: ExperimentalCondition{T,V}
+struct AtTemperature{T,V} <: ExperimentalCondition{T,V}
     t::T
     val::V
 end
-AtTemperature(t::Number) = AtTemperature(t, nothing)
+AtTemperature(t) = AtTemperature(t, nothing)
 rebuild(at::AtTemperature, val) = AtTemperature(at.t, val)
 
 """

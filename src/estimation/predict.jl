@@ -149,14 +149,14 @@ predict_variate(dependent::Female, independent::Data, e::AbstractEstimator, o::D
     predict_variate(dependent.val, independent, e, o, pars, transition_state[Female()], TC)
 predict_variate(dependent::Male, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), transition_state[Male()], TC)
+# von Bertalanffy growth from birth at the reference temperature growth rate r_B,
+# over the time at reference temperature
 function predict_variate(dependent::Length, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
     Lw_b = transition_state[Birth()].derived.L / pars.del_M
     Lw_i = transition_state[Ultimate()].derived.L / pars.del_M
-    # TODO explain these equations
-    rT_B = TC * k_M / 3 / (oneunit(f) + f / g)
-    Lw = Lw_i .- (Lw_i .- Lw_b) .* exp.(-rT_B .* independent.val)
-    return Lw
+    r_B = k_M / 3 / (oneunit(f) + f / g)
+    return map(t -> Lw_i - (Lw_i - Lw_b) * exp(-r_B * corrected_time(TC, zero(t), t)), independent.val)
 end
 # Structural length from a physical length or wet weight
 structural_length(::Length, Lw, pars) = Lw * pars.del_M
@@ -187,9 +187,8 @@ function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEst
     L_i = transition_state[Ultimate()].derived.L
     # time-weight
     # f = f_tW TODO: how to allow a specific f for variate data
-    ir_B = 3 / k_M + 3 * f * L_m / v
-    rT_B = TC / ir_B     # d, 1/von Bert growth rate
-    return map(t -> wet_weight(L_i - (L_i - L_b) * exp(-rT_B * t), f, ω), independent.val)
+    ir_B = 3 / k_M + 3 * f * L_m / v # d, 1/von Bert growth rate
+    return map(t -> wet_weight(L_i - (L_i - L_b) * exp(-corrected_time(TC, zero(t), t) / ir_B), f, ω), independent.val)
 end
 
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
@@ -236,7 +235,7 @@ predict_dryweight(x::Fertilization, o::DEBAnimal, par, transitions) = predict_we
 function predict_variate(dependent::CumulativeReproduction, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
     τ_b = trans[Birth()].τ
-    return map(t -> cumulative_reproduction(o, pars, trans, τ_b + t * TC * pars.k_M), independent.val)
+    return map(t -> cumulative_reproduction(o, pars, trans, τ_b + corrected_time(TC, zero(t), t) * pars.k_M), independent.val)
 end
 # Cumulative reproduction at a transition, e.g. lifetime reproduction at Ultimate
 function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -251,8 +250,8 @@ function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, i
     # Age includes the delay before development starts
     delay = X <: Fertilization ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
     return map(independent.val) do t
-        condition = TimeThreshold(τ_X + (t - delay) * TC * pars.k_M)
-        at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, TC), o, pars, trans, condition)
+        condition = TimeThreshold(τ_X + corrected_time(TC, delay, t) * pars.k_M)
+        at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, tempcorr_at(TC, t)), o, pars, trans, condition)
     end
 end
 # Growth over an interval from an observed size, starting at the age the size is reached

@@ -27,6 +27,7 @@ export Fertilization, Hatch, Birth, Weaning, Puberty, Settlement, Maturity, Ulti
 export AbstractEmbryo, Embryo, FreeEmbryo, Foetus, Baby, Juvenile, Larva, Metamorphosis, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
+export AbstractForcing, LinearSeries, Seasonal
 export AtTemperature, AtFood, WithShapeCoefficient, TimeOffset, ParameterRef, Weighted
 export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, GonadoSomaticIndex, ReproductionRate, CumulativeReproduction, Duration, Period, After, Change
 export AbstractEnvironment, Environment, ConstantEnvironment
@@ -51,6 +52,7 @@ include("const.jl")
 include("chemistry.jl")
 include("synthesizing_units.jl")
 include("temperature.jl")
+include("estimation/forcing.jl")
 
 # TODO rethink how estimation/simulation are separated in animals folder
 include("animals/lifestages.jl")
