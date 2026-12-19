@@ -23,6 +23,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         end,
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         duration = isnothing(data.duration) ? nothing : map(data.duration) do x
+            x = stage_period(x, lifecycle(model))
             par_x, trans_x = at(x)
             period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc) + period_delay(x, model, par)
         end,
@@ -77,6 +78,19 @@ for the sex of `x` if it is wrapped in `Female` or `Male`.
 """
 period_time(x::Period{A,B}, trans, par, sex=identity) where {A,B} =
     (scaled_age_at(B, trans, sex) - scaled_age_at(A, trans, sex)) / par.k_M
+
+"""
+    stage_period(x, lifecycle)
+
+Convert `Duration{X}` data for a life stage `X`, e.g. `Duration{Instar{2}}`,
+to the `Period` between the transitions that start and end the stage.
+"""
+stage_period(x, lc) = x
+stage_period(x::Union{Sex,DataContext}, lc) = rebuild(x, stage_period(x.val, lc))
+stage_period(x::Duration{X}, lc) where X = _stage_period(x, Fertilization, values(lc)...)
+_stage_period(x::Duration{X}, start, (stage, transition), rest...) where X =
+    stage isa X ? Period{start,basetypeof(transition)}(x.val) : _stage_period(x, basetypeof(transition), rest...)
+_stage_period(x::Duration{X}, start) where X = throw(ArgumentError("No $X stage in the lifecycle"))
 
 # Periods from fertilization include the delay before development starts,
 # which is not temperature corrected
@@ -270,3 +284,6 @@ function predict_variate(dependent::Period, independent::Temperature, e::Abstrac
     delay = period_delay(dependent, o, pars)
     return map(T -> t / tempcorr(temperatureresponse(o), pars, T) + delay, independent.val)
 end
+# Stage durations are periods between the transitions around the stage
+predict_variate(dependent::Duration, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(stage_period(dependent, lifecycle(o)), independent, e, o, pars, transition_state, TC)
