@@ -33,6 +33,7 @@ to_reproduction(::Reproducing, flux) = flux
 maturity_threshold(::Birth, par) = par.E_Hb
 maturity_threshold(::Onset{V1Morph}, par) = par.E_Hs
 maturity_threshold(::Onset{Metamorphosis}, par) = par.E_Hs
+maturity_threshold(::Settlement, par) = par.E_Hs
 maturity_threshold(::Weaning, par) = par.E_Hx
 maturity_threshold(::Completion{V1Morph}, par) = par.E_Hj
 maturity_threshold(::Puberty, par) = par.E_Hp

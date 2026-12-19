@@ -297,6 +297,17 @@ struct Puberty{T} <: AbstractTransition{T}
     val::T
 end
 """
+    Settlement <: AbstractTransition
+
+    Settlement([val])
+
+Settlement of a pelagic larva, the start of metamorphosis in marine invertebrates.
+Occurs at maturity level `E_Hs`.
+"""
+struct Settlement{T} <: AbstractTransition{T}
+    val::T
+end
+"""
     Onset{X} <: AbstractTransition
 
     Onset{X}([val])
