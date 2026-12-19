@@ -76,9 +76,9 @@ function predict_variate(u::Multivariate{<:Temperature}, e::AbstractEstimator, o
         predict_variate(d, u.independent, e, o, pars, transition_state, TC)
     end
 end
-predict_variate(dependent::Female, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+predict_variate(dependent::Female, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent.val, independent, e, o, pars, transition_state[Female()], TC)
-predict_variate(dependent::Male, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+predict_variate(dependent::Male, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), transition_state[Male()], TC)
 function predict_variate(dependent::Length, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
@@ -121,3 +121,9 @@ function predict_wetweight(::Fertilisation, o::DEBAnimal, par, transitions)
 end
 # Reserve dry mass, as volume at the reserve density d_E
 initial_wet_weight(UE0, par) = UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
+
+# Length-weight relationship, with reserve at density f
+function predict_variate(dependent::WetWeight, independent::Length, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    (; f, ω, del_M) = pars
+    return map(Lw -> wet_weight(Lw * del_M, f, ω), independent.val)
+end
