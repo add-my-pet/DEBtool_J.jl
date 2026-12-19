@@ -137,9 +137,6 @@ function predict_variate(dependent::Length, independent::Time, e::AbstractEstima
     Lw = Lw_i .- (Lw_i .- Lw_b) .* exp.(-rT_B .* independent.val)
     return Lw
 end
-# Wet weight is volume times an implicit density of 1 g/cm^3, as in AmP
-const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
-
 # Structural length from a physical length or wet weight
 structural_length(::Length, Lw, pars) = Lw * pars.del_M
 structural_length(::WetWeight, Ww, pars) = cbrt(Ww / WET_WEIGHT_DENSITY / (1 + pars.f * pars.ω))
@@ -171,8 +168,7 @@ function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEst
     # f = f_tW TODO: how to allow a specific f for variate data
     ir_B = 3 / k_M + 3 * f * L_m / v
     rT_B = TC / ir_B     # d, 1/von Bert growth rate
-    Ww = (L_i .- (L_i .- L_b) .* exp.(-rT_B .* independent.val)) .^ 3 .* (oneunit(f) + f * ω) # g, wet weight
-    return Ww
+    return map(t -> wet_weight(L_i - (L_i - L_b) * exp(-rT_B * t), f, ω), independent.val)
 end
 
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
@@ -181,8 +177,8 @@ function predict_wetweight(::Fertilisation, o::DEBAnimal, par, transitions)
     (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), par, transitions[Birth()].state.l)
     return initial_wet_weight(UE0, par)
 end
-# Reserve dry mass, as volume at the reserve density d_E
-initial_wet_weight(UE0, par) = UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
+# Reserve dry mass as a volume at the reserve density d_E, at the wet weight density
+initial_wet_weight(UE0, par) = WET_WEIGHT_DENSITY * UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
 
 # Length-weight relationship, with reserve at density f
 function predict_variate(dependent::WetWeight, independent::Length, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -202,10 +198,10 @@ end
 
 # Dry weight is wet weight volume at the structure density d_V, as in AmP
 predict_variate(dependent::DryWeight, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_variate(WetWeight(dependent.val), independent, e, o, pars, transition_state, TC) .* pars.d_V
-predict_dryweight(x, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * par.d_V
+    predict_variate(WetWeight(dependent.val), independent, e, o, pars, transition_state, TC) .* (pars.d_V / WET_WEIGHT_DENSITY)
+predict_dryweight(x, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_V / WET_WEIGHT_DENSITY)
 # The egg is all reserve, so its dry weight is the reserve dry mass
-predict_dryweight(x::Fertilisation, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * par.d_E
+predict_dryweight(x::Fertilisation, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_E / WET_WEIGHT_DENSITY)
 
 # Cumulative reproduction over time since birth, at temperature correction TC
 function predict_variate(dependent::CumulativeReproduction, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)

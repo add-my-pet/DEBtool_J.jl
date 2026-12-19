@@ -203,7 +203,10 @@ function metrics(l, τ, τ_b, pars)
     return (; t, l, L, Ww, τ, a)
 end
 
-wet_weight(L, f, ω) = L^3 * (oneunit(f) + f * ω) # transition wet weight
+# Wet weight is volume times an implicit density of 1 g/cm^3, as in AmP
+const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
+# Wet weight of structure with reserve at scaled density f
+wet_weight(L, f, ω) = WET_WEIGHT_DENSITY * L^3 * (oneunit(f) + f * ω)
 
 
 # TODO this is all kind of pointless, why not just one ODE
