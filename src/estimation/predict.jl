@@ -111,6 +111,13 @@ function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, tr
     transition_state_f = compute_transition_state(e, o, pars_f)
     predict_variate(u.val, e, o, pars_f, transition_state_f, TC)
 end
+# Times are shifted to the origin of the independent time variable
+predict_variate(u::TimeOffset, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(shift_time(u.val, resolve(u.offset, pars)), e, o, pars, transition_state, TC)
+shift_time(u::Univariate, Δt) = Univariate(shift_time(u.independent, Δt), u.dependent)
+shift_time(u::Multivariate, Δt) = Multivariate(shift_time(u.independent, Δt), u.dependents)
+shift_time(u::DataContext, Δt) = rebuild(u, shift_time(u.val, Δt))
+shift_time(t::Union{Time,TimeSince}, Δt) = rebuild(t, t.val .+ Δt)
 predict_variate(u::Univariate, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(u.dependent, u.independent, e, o, pars, transition_state, TC)
 function predict_variate(u::Multivariate, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -199,6 +206,9 @@ end
 # Dry weight is wet weight volume at the structure density d_V, as in AmP
 predict_variate(dependent::DryWeight, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(WetWeight(dependent.val), independent, e, o, pars, transition_state, TC) .* (pars.d_V / WET_WEIGHT_DENSITY)
+# An observed wet weight, e.g. to predict dry weight from wet weight
+predict_variate(dependent::WetWeight, independent::WetWeight, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    independent.val
 predict_dryweight(x, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_V / WET_WEIGHT_DENSITY)
 # The egg is all reserve, so its dry weight is the reserve dry mass
 predict_dryweight(x::Fertilisation, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_E / WET_WEIGHT_DENSITY)

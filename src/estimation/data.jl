@@ -418,6 +418,27 @@ WithShapeCoefficient(del_M) = WithShapeCoefficient(del_M, nothing)
 rebuild(w::WithShapeCoefficient, val) = WithShapeCoefficient(w.del_M, val)
 
 """
+    TimeOffset(offset, val)
+
+A wrapper type to specify that times in observed data are measured from
+an origin `offset` after birth, e.g. from eye opening or from arrival
+at a site. `offset` can be a time or a [`ParameterRef`](@ref) to a
+parameter estimated for this data set.
+
+# Example
+
+```julia
+TimeOffset(ParameterRef(:t_0), Univariate(Time(u"d"), Length(u"cm"), data))
+```
+"""
+struct TimeOffset{O,V} <: ExperimentalCondition{O,V}
+    offset::O
+    val::V
+end
+TimeOffset(offset) = TimeOffset(offset, nothing)
+rebuild(t::TimeOffset, val) = TimeOffset(t.offset, val)
+
+"""
     Weighted(weight, val)
 
 A wrapper type to specify that observed data takes a specific weight.
