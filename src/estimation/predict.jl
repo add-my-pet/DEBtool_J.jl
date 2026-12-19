@@ -227,9 +227,25 @@ function predict_variate(dependent::Union{Length,WetWeight}, independent::TimeSi
     delay = X <: Fertilisation ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
     return map(independent.val) do t
         condition = TimeThreshold(τ_X + (t - delay) * TC * pars.k_M)
-        at_scaled_state((stage, state) -> observed(dependent, state, pars), o, pars, trans, condition)
+        at_scaled_state((stage, state, τ) -> observed(dependent, state, pars), o, pars, trans, condition)
     end
 end
+# Growth over an interval from an observed size, starting at the age the size is reached
+function predict_variate(dependent::After{<:Any,<:Union{Length,WetWeight}}, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    trans = transition_state[Female()]
+    return map(independent.val, _per_observation(dependent.interval, independent.val)) do x, Δt
+        l = structural_length(independent, x, pars) / pars.L_m
+        τ = at_scaled_state((stage, state, τ) -> τ, o, pars, trans, LengthThreshold(l))
+        condition = TimeThreshold(τ + Δt * TC * pars.k_M)
+        at_scaled_state((stage, state, τ) -> observed(dependent.val, state, pars), o, pars, trans, condition)
+    end
+end
+_per_observation(x::AbstractArray, vals) = x
+_per_observation(x, vals) = map(_ -> x, vals)
+# Change in the independent quantity
+predict_variate(dependent::Change, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(dependent.val, independent, e, o, pars, transition_state, TC) .- independent.val
+
 scaled_age_at(::Type{<:Fertilisation}, trans, sex=identity) = 0.0
 scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ
 

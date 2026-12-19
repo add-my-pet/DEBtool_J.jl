@@ -28,7 +28,7 @@ export AbstractEmbryo, Embryo, FreeEmbryo, Foetus, Baby, Juvenile, Larva, Metamo
 export Gestation
 export Female, Male
 export AtTemperature, AtFood, WithShapeCoefficient, ParameterRef, Weighted
-export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, GonadoSomaticIndex, ReproductionRate, CumulativeReproduction, Duration, Period
+export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, GonadoSomaticIndex, ReproductionRate, CumulativeReproduction, Duration, Period, After, Change
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
 export Consistent, MatlabCompatible, DevelopmentDelay, NoDevelopmentDelay

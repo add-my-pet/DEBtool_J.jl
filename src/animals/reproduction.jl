@@ -54,6 +54,6 @@ buffer `v_R` (scaled like maturity) accumulated by the stage ODE.
 function cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
     (; κ_R, maturity_scale, p_Am) = pars
     (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), pars, transitions[Birth()].state.l)
-    v_R = at_scaled_state((stage, state) -> state.v_R, o, pars, transitions, TimeThreshold(τ))
+    v_R = at_scaled_state((stage, state, τ) -> state.v_R, o, pars, transitions, TimeThreshold(τ))
     return κ_R * v_R / (maturity_scale * p_Am * UE0)
 end

@@ -30,7 +30,7 @@ end
 """
     at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
 
-Apply `f(stage, state)` to the scaled state where `condition` is first reached,
+Apply `f(stage, state, τ)` to the scaled state and scaled age where `condition` is first reached,
 e.g. a `LengthThreshold` or `TimeThreshold`, in the stage that contains it.
 The state is found by solving the stage ODE from its start until `condition`.
 `transitions` must be for a single sex. Returns NaN if `condition` is never reached.
@@ -45,13 +45,13 @@ function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans:
     stage, transition = first(stages), first(trans)
     if reached(condition, transition.val) || length(stages) == 1
         # Egg embryos are solved in closed form, without an ODE state
-        isnothing(previous.val.state) && return _nan(f(stage, transition.val.state))
+        isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         start = scaled_stage_entry(stage, previous.val.state, pars)
         event = CallbackReconstructor(start) do u, t, i
             distance(condition, u, t)
         end
-        state, _ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!))
-        return f(stage, state)
+        state, τ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!))
+        return f(stage, state, τ)
     else
         return _at_scaled_state(f, o, pars, condition, transition, Base.tail(stages), Base.tail(trans))
     end
@@ -68,7 +68,7 @@ _nan(x::NamedTuple) = map(_nan, x)
 Scaled powers at scaled structural length `l`, for the stage that contains it.
 """
 scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l) =
-    at_scaled_state((stage, state) -> scaled_powers(stage, state, pars), o, pars, transitions, LengthThreshold(l))
+    at_scaled_state((stage, state, τ) -> scaled_powers(stage, state, pars), o, pars, transitions, LengthThreshold(l))
 
 # Molar volume of gas at 20 °C and 1 bar, as used in AmP
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"

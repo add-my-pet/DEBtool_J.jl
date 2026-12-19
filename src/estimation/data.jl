@@ -248,6 +248,39 @@ struct Period{A,B,T} <: Data
 end
 Period{A,B}(val::T) where {A,B,T} = Period{A,B,T}(val)
 ConstructionBase.constructorof(::Type{<:Period{A,B}}) where {A,B} = Period{A,B}
+"""
+    After(interval, val)
+
+Wrapper for data observed `interval` after the independent variable was observed,
+e.g. final length after a growth interval. `interval` may be a single time
+or a vector of times, one per observation.
+
+# Example
+
+```julia
+Univariate(Length(u"cm"), After(61.0u"d", Length(u"cm")), data)
+```
+"""
+struct After{I,V} <: Data
+    interval::I
+    val::V
+end
+rebuild(a::After, val) = After(a.interval, val)
+"""
+    Change(val)
+
+Wrapper for the change in a quantity relative to the independent variable,
+e.g. growth in length over an interval given initial length.
+
+# Example
+
+```julia
+Univariate(Length(u"cm"), Change(After(517.0u"d", Length(u"cm"))), data)
+```
+"""
+struct Change{V} <: Data
+    val::V
+end
 
 # TODO: can we just use Multivariate for everything?
 struct Univariate{I<:Data,D<:Union{Data,Sex}} <: Data
