@@ -31,16 +31,17 @@ to_reproduction(::Maturing, flux) = zero(flux)
 to_reproduction(::Reproducing, flux) = flux
 
 # Maturity thresholds at transitions, unscaled and scaled
-maturity_threshold(::Hatch, par) = par.E_Hh
-maturity_threshold(::Birth, par) = par.E_Hb
-maturity_threshold(::Onset{V1Morph}, par) = par.E_Hs
-maturity_threshold(::Onset{Metamorphosis}, par) = par.E_Hs
-maturity_threshold(::Settlement, par) = par.E_Hs
-maturity_threshold(::Weaning, par) = par.E_Hx
-maturity_threshold(::Completion{V1Morph}, par) = par.E_Hj
-maturity_threshold(::Completion{Larva}, par) = par.E_Hj
-maturity_threshold(::Puberty, par) = par.E_Hp
-maturity_threshold(::Emergence, par) = par.E_He
+maturity_parameter(::Hatch) = :E_Hh
+maturity_parameter(::Birth) = :E_Hb
+maturity_parameter(::Onset{V1Morph}) = :E_Hs
+maturity_parameter(::Onset{Metamorphosis}) = :E_Hs
+maturity_parameter(::Settlement) = :E_Hs
+maturity_parameter(::Weaning) = :E_Hx
+maturity_parameter(::Completion{V1Morph}) = :E_Hj
+maturity_parameter(::Completion{Larva}) = :E_Hj
+maturity_parameter(::Puberty) = :E_Hp
+maturity_parameter(::Emergence) = :E_He
+maturity_threshold(tr, par) = getproperty(par, maturity_parameter(tr))
 scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par), par)
 
 # Duration of a metamorphosis stage
