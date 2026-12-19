@@ -118,13 +118,15 @@ birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
 # The initial reserve is set by the reserve density at birth, so birth is solved first.
 const EGG_SCALED_LENGTH = 1e-10
 
+# ODE state of a freshly laid egg, with the initial reserve for scaled length at birth `l_b`
+egg_scaled_state(stage::AbstractEmbryo, pars, l_b) =
+    (; v_H=0.0, u_E=get_ue0(stage, pars, pars.f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0, aging=())
+
 function compute_transition_state(
     stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Fertilisation
 )
-    (; f) = pars
-    l_b = scaled_age(Birth(), pars, f).l
-    state = (; v_H=0.0, u_E=get_ue0(stage, pars, f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0, aging=())
+    state = egg_scaled_state(stage, pars, scaled_age(Birth(), pars, pars.f).l)
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
     state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
     return Hatch((; state, τ, derived=metrics(state.l, τ, τ, pars)))

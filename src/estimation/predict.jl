@@ -215,15 +215,15 @@ function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::Abs
     return cumulative_reproduction(o, pars, trans, trans[u].τ)
 end
 
-# Growth since any transition, from the stage ODEs at constant food and temperature
-function predict_variate(dependent::Union{Length,WetWeight}, independent::TimeSince{X}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) where X
+# Observations since any transition, from the stage ODEs at constant food and temperature
+function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, independent::TimeSince{X}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) where X
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     # Age includes the delay before development starts
     delay = X <: Fertilisation ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
     return map(independent.val) do t
         condition = TimeThreshold(τ_X + (t - delay) * TC * pars.k_M)
-        at_scaled_state((stage, state, τ) -> observed(dependent, state, pars), o, pars, trans, condition)
+        at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, TC), o, pars, trans, condition)
     end
 end
 # Growth over an interval from an observed size, starting at the age the size is reached
@@ -249,6 +249,10 @@ scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ
 observed(::Length, state, pars) = state.l * pars.L_m / pars.del_M
 observed(::WetWeight, state, pars) =
     wet_weight(state.l * pars.L_m, scaled_reserve_density(state, pars.g), pars.ω)
+# Observations that depend on the stage or temperature
+observed(x, stage, state, pars, TC) = observed(x, state, pars)
+observed(::OxygenConsumption, stage, state, pars, TC) =
+    oxygen_consumption(scaled_powers(stage, state, pars), pars, TC)
 
 # Periods between transitions measured at a series of temperatures
 function predict_variate(dependent::Period, independent::Temperature, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
