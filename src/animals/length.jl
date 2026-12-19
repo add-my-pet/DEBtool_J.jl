@@ -95,13 +95,34 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     end
 
     if i == ni || lb < zero(lb) || lb > oneunit(lb) || isnan(norm) || isnan(lb) # no convergence
-        # TODO recover with a shooting method, as get_lb2 in DEBtool_M
-        return oftype(lb, NaN), false
+        return shoot_lb(g, k, v_Hb, eb, v_Hb^(1 / 3))
     end
 
     info == false && @warn "no convergence of l_b"
 
     return lb, info
+end
+
+# Shooting method for scaled length at birth, as get_lb2 in DEBtool_M.
+# Integrates y(x) = x g u_H / l^3 from x = 0 to x_b for a guess of l_b,
+# and finds the l_b where y(x_b) is the maturity at birth.
+function shoot_lb(g, k, v_Hb, eb, lb0)
+    xb = g / (g + eb)
+    xb3 = cbrt(xb)
+    f1 = incomplete_beta_side(xb)
+    function dy(y, lb, x)
+        l = cbrt(x) / (xb3 / lb - real(incomplete_beta_precalc(x, f1)) / (3g))
+        return l + g - y * (k - x) / (1 - x) * l / g / x
+    end
+    function mismatch(lb)
+        prob = SciMLBase.ODEProblem{false}(dy, zero(lb), (oftype(xb, 1e-10), xb), lb)
+        sol = SciMLBase.solve(prob, Tsit5(); save_everystep=false, reltol=1e-8, abstol=1e-12)
+        SciMLBase.successful_retcode(sol) || return oftype(lb, NaN)
+        return last(sol.u) - xb * g * v_Hb / lb^3
+    end
+    lb = Roots.solve(Roots.ZeroProblem(mismatch, lb0), Roots.Secant())
+    ok = !isnan(lb) && zero(lb) < lb < oneunit(lb)
+    return ok ? (lb, true) : (oftype(lb, NaN), false)
 end
 # was get_lp1
 function compute_length(at::Puberty, p::NamedTuple, l0::Number)
