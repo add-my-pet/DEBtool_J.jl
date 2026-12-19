@@ -531,12 +531,13 @@ _is_transition(x, t) = x isa basetypeof(t)
 function Base.getindex(stages::Union{AbstractLifeSequence,Dimorphic,Sex}, stage)
     out = _get(stages, stage)
     isnothing(out) || return out
-    if stage isa Female
-        out = _get(stages, stage.val)
-        isnothing(out) || return out
-    end
+    out = _get_unsexed(stages, stage)
+    isnothing(out) || return out
     throw(ArgumentError("No object found matching $(basetypeof(stage))"))
 end
+# Female objects also match monomorphic stages
+_get_unsexed(stages, stage::Female) = _get(stages, stage.val)
+_get_unsexed(stages, stage) = nothing
 function Base.get(stages::Union{AbstractLifeSequence,Dimorphic,Sex}, stage, default)
     out = _get(stages, stage)
     if isnothing(out)
@@ -564,10 +565,10 @@ function _first_match(stage, x, rest...)
     return isnothing(m) ? _first_match(stage, rest...) : m
 end
 Base.@assume_effects :foldable function _get(stages::T, sex::Sex{Nothing}) where T<:AbstractLifeSequence
-    map(values(stages)) do stage
-        stage isa Dimorphic ? stage[sex].val : stage
-    end |> Base.typename(T).wrapper
+    map(stage -> _of_sex(stage, sex), values(stages)) |> Base.typename(T).wrapper
 end
+_of_sex(stage::Dimorphic, sex) = stage[sex].val
+_of_sex(stage, sex) = stage
 _get(x, y) = _match(x, y)
 
 @inline function _match(x::Dimorphic, stage::Sex)

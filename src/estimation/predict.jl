@@ -88,14 +88,18 @@ to the `Period` between the transitions that start and end the stage.
 stage_period(x, lc) = x
 stage_period(x::Union{Sex,DataContext}, lc) = rebuild(x, stage_period(x.val, lc))
 stage_period(x::Duration{X}, lc) where X = _stage_period(x, Fertilization, values(lc)...)
-_stage_period(x::Duration{X}, start, (stage, transition), rest...) where X =
-    stage isa X ? Period{start,basetypeof(transition)}(x.val) : _stage_period(x, basetypeof(transition), rest...)
+_stage_period(x::Duration{X}, start, (stage, transition)::Pair{<:X}, rest...) where X =
+    Period{start,basetypeof(transition)}(x.val)
+_stage_period(x::Duration, start, (stage, transition)::Pair, rest...) =
+    _stage_period(x, basetypeof(transition), rest...)
 _stage_period(x::Duration{X}, start) where X = throw(ArgumentError("No $X stage in the lifecycle"))
 
 # Periods from fertilization include the delay before development starts,
 # which is not temperature corrected
-period_delay(x::Period{A}, o, par) where A = A <: Fertilization ? development_delay(o, par) : zero(oneunit(par.k_M)^-1)
+period_delay(x::Period{A}, o, par) where A = delay_since(A, o, par)
 period_delay(x::Union{Female,Male}, o, par) = period_delay(x.val, o, par)
+delay_since(::Type{<:Fertilization}, o, par) = development_delay(o, par)
+delay_since(::Type{<:AbstractTransition}, o, par) = zero(oneunit(par.k_M)^-1)
 period_time(x::Female, trans, par) = period_time(x.val, trans, par, Female)
 period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
 
@@ -250,7 +254,7 @@ function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, i
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     # Age includes the delay before development starts
-    delay = X <: Fertilization ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
+    delay = delay_since(X, o, pars)
     return map(independent.val) do t
         condition = TimeThreshold(τ_X + corrected_time(TC, delay, t) * pars.k_M)
         at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, tempcorr_at(TC, t)), o, pars, trans, condition)

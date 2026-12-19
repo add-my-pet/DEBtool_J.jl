@@ -44,13 +44,15 @@ end
 # Maturity at ultimate length f (f - l_T) can't exceed puberty. Acceleration
 # before puberty raises ultimate length by s_M, which is only known after solving
 # the stages, so then predictions give NaN for unreachable puberty instead.
-function _puberty_unreachable(lc, c, p)
-    stages = map(first, values(lc))
-    i = findfirst(t -> _female_transition(t) isa Puberty, map(last, values(lc)))
-    isnothing(i) && return false
-    any(s -> morph(s) isa Union{Accelerated,V1Morph}, stages[1:i]) && return false
-    return c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2
-end
+_puberty_unreachable(lc, c, p) = _puberty_unreachable(c, p, values(lc)...)
+_puberty_unreachable(c, p) = false # No puberty
+_puberty_unreachable(c, p, (s, t), rest...) =
+    _puberty_unreachable(morph(s), _female_transition(t), c, p, rest...)
+_puberty_unreachable(::AbstractMorph, t, c, p, rest...) = _puberty_unreachable(c, p, rest...)
+_puberty_unreachable(::AbstractMorph, ::Puberty, c, p, rest...) =
+    c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2
+_puberty_unreachable(::Union{Accelerated,V1Morph}, t, c, p, rest...) = false
+_puberty_unreachable(::Union{Accelerated,V1Morph}, ::Puberty, c, p, rest...) = false
 
 """
     compound_parameters(model, par)
