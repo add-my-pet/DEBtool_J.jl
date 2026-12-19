@@ -127,3 +127,13 @@ function predict_variate(dependent::WetWeight, independent::Length, e::AbstractE
     (; f, ω, del_M) = pars
     return map(Lw -> wet_weight(Lw * del_M, f, ω), independent.val)
 end
+
+# Reproduction buffer accumulated over time at ultimate size,
+# relative to the energy in reserve and structure
+function predict_variate(dependent::GonadoSomaticIndex, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    (; κ, g, k_M, y_V_E) = pars
+    (; state) = transition_state[Female()][Ultimate()]
+    powers = scaled_powers(stage_before(lifecycle(o), Ultimate()), state, pars)
+    body = state.l^3 * (scaled_reserve_density(state, g) + κ * g * y_V_E)
+    return map(t -> TC * t * k_M * g * powers.reproduction / body, independent.val)
+end

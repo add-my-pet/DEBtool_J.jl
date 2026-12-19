@@ -167,7 +167,7 @@ function compute_transition_state(
 )
     (; f, l_T) = pars
     s_M = acceleration(morph(stage), previous.val.state)
-    return ultimate_state(s_M * (f - l_T), s_M, e, pars, trans)
+    return ultimate_state(s_M * (f - l_T), previous.val.state, s_M, e, pars, trans)
 end
 # Stages that do not grow stay at their length at the start of the stage
 function compute_transition_state(
@@ -175,10 +175,11 @@ function compute_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     s_M = acceleration(morph(stage), previous.val.state)
-    return ultimate_state(previous.val.state.l, s_M, e, pars, trans)
+    return ultimate_state(previous.val.state.l, previous.val.state, s_M, e, pars, trans)
 end
 
-function ultimate_state(l, s_M, e::AbstractEstimator, pars, trans::Transitions)
+# Maturity is fixed in the adult, and reserve density in equilibrium with food
+function ultimate_state(l, previous_state, s_M, e::AbstractEstimator, pars, trans::Transitions)
     (; f, L_m, ω, h_a, k_M) = pars
     l_b = trans[Birth()].state.l
     τ_b = trans[Birth()].τ
@@ -189,7 +190,8 @@ function ultimate_state(l, s_M, e::AbstractEstimator, pars, trans::Transitions)
     (; τ) = scaled_mean_age(Ultimate(), e, pars_tm, l_b) # -, scaled mean life span at T_ref
     a = τ / k_M
     t = (τ - τ_b) / k_M               # d, time since birth at puberty
-    return Ultimate((; state=(; l, s_M), τ, derived=(; l, L, Ww, t, a)))
+    state = (; v_H=previous_state.v_H, u_E=f * l^3 / pars.g, l, s_M, v_R=previous_state.v_R, aging=())
+    return Ultimate((; state, τ, derived=(; l, L, Ww, t, a)))
 end
 
 function metrics(l, τ, τ_b, pars)

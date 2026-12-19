@@ -170,6 +170,20 @@ struct OxygenConsumption{T} <: Data
     val::T
 end
 """
+    GonadoSomaticIndex <: Data
+
+    GonadoSomaticIndex(data)
+
+Wrapper for gonado-somatic index data: the energy in the reproduction buffer
+accumulated at ultimate size, as a fraction of the energy in the body.
+
+Usually the `dependent` of a `Univariate` with the accumulation `Time` independent,
+e.g. `Univariate(Time(365.0u"d"), GonadoSomaticIndex(0.08))`.
+"""
+struct GonadoSomaticIndex{T} <: Data
+    val::T
+end
+"""
     Duration{X} <: Data
 
     Duration{X}(data)
