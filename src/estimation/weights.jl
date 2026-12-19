@@ -17,10 +17,14 @@ defaultweights(data) = Flatten.modify(_defaultweight, data, Union{SELECT,Weighte
 
 const DEFAULT_NUMBER_WEIGHT = 1.0
 
-# Weighted have pre-specified weights
+# Weighted have pre-specified weights: a weight for a number, a weight divided
+# evenly over the members of an array, or a weight for each member
 function _defaultweight(d::Weighted)
     v = _innermost(d)
-    if v isa Number
+    if d.weight isa AbstractArray
+        length(d.weight) == length(v) || error("$(length(d.weight)) weights for $(length(v)) values")
+        return d.weight
+    elseif v isa Number
         return d.weight
     elseif v isa AbstractArray
         w = d.weight / length(v)
@@ -28,11 +32,6 @@ function _defaultweight(d::Weighted)
     else
         error("$v is not a valid type to add weight to")
     end
-end
-# Weights per member are used as they are
-function _defaultweight(d::Weighted{<:AbstractArray})
-    length(d.weight) == length(_innermost(d)) || error("$(length(d.weight)) weights for $(length(_innermost(d))) values")
-    return d.weight
 end
 _innermost(d::Union{Data,Sex,AbstractTransition,AbstractLifeStage}) = _innermost(d.val)
 _innermost(d) = d

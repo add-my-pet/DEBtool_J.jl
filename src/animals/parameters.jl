@@ -159,13 +159,20 @@ function compound_parameters(model::DEBAnimal, p::NamedTuple)
 
     maturity_scale = g^2 * k_M^3 / ((1 - p.κ) * p_Am * p.v^2) # 1/J, converts maturity E_H to scaled maturity v_H
 
+    # -, supply stress, from puberty or, without puberty, birth, as in add-my-pet.
+    # Roughly corrected for acceleration between s and j, or s and b.
+    s_s = p.k_J * (haskey(p, :E_Hp) ? p.E_Hp : p.E_Hb) * p.p_M^2 / p_Am^3
+    if haskey(p, :E_Hs)
+        s_s *= p.E_Hs / (haskey(p, :E_Hj) ? p.E_Hj : p.E_Hb)
+    end
+
     return (;
         p_Am, n_O, n_M,
         w_X, w_V, w_E, w_P,
         M_V, y_V_E, y_E_V, k_M, k, E_m, m_Em, g, L_m, L_T, l_T, ω, J_E_Am,
         J_E_M, J_E_T, j_E_M, j_E_J, κ_G, E_V,
         y_E_X, y_X_E, p_Xm, J_X_Am, y_P_X, y_X_P, y_P_E, eta_XA, eta_PA, eta_VG, eta_O, K,
-        maturity_scale,
+        maturity_scale, s_s,
     )
 end
 

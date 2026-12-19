@@ -47,6 +47,8 @@ ode_initial_state(stage::AbstractEmbryo, pars, transitions) =
     egg_scaled_state(stage, pars, transitions[Birth()].state.l)
 function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
+    # Nothing after an unreachable transition can be observed
+    isnan(previous.val.τ) && return _nan(f(stage, transition.val.state, transition.val.τ))
     if reached(condition, transition.val) || length(stages) == 1
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))

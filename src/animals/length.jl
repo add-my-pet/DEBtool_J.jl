@@ -125,8 +125,9 @@ function compute_length(at::Puberty, p::NamedTuple, l0::Number)
     a2 = ld^2 * (b2 + 3 * b3 * li) / (2 * rB - k)
     a3 = -b3 * ld^3 / (3 * rB - k)
 
-    v_Hp > -a0 && error("maturity at puberty cannot be reached")
-    v_H0 > v_Hp && error("initial maturity exceeds puberty threshold")
+    # Unreachable puberty gives NaN, as other unreachable transitions
+    v_Hp > -a0 && return oftype(lb, NaN), false
+    v_H0 > v_Hp && return oftype(lb, NaN), false
     k == oneunit(k) && error("k == 1 is not implemented")
 
     # Find value of lp where f(lp) == 0
