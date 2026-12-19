@@ -46,7 +46,9 @@ physical_size(::WetWeight, L, pars) = L^3 * WET_WEIGHT_DENSITY * (1 + pars.f * p
 Reasons for transitions that are never reached, as a tuple of strings.
 """
 unreachable_transitions(transition_state) =
-    _join_reasons(map(_unreachable, values(transition_state[Female()]))...)
+    _join_reasons(map(_unreachable, values(transition_state))...)
+_unreachable(t::Dimorphic) = (_unreachable(t.a)..., _male_reasons(_unreachable(t.b))...)
+_unreachable(t::Sex) = _unreachable(t.val)
 _unreachable(t) = isnan(t.val.τ) ? ("$(_name(t)) is never reached",) : ()
 
 """
