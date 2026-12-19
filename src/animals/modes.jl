@@ -61,7 +61,7 @@ reproduction and other animal traits and structure.
 
 Model behaviour follows from the structure of the `lifecycle`.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBOrganism
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
     convention::C = Consistent()
@@ -110,7 +110,7 @@ stx_animal(;
 ssj_animal(;
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        Juvenile() => Onset{Metamorphosis}(),
+        Larva() => Onset{Metamorphosis}(),
         Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}(),
         Juvenile() => Puberty(),
         Adult() => Ultimate(),

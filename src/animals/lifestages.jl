@@ -225,11 +225,17 @@ end
     Larva <: AbstractLifeStageOptionalFeeding
     Larva{Morph,Feeding}([val])
 
-Larval life stage after `Birth`, ending in instantaneous metamorphosis
+Larval life stage after `Birth`, ending in metamorphosis. Either instantaneous
 at `Completion{Larva}`, at maturity level `E_Hj`, e.g. a tadpole:
 
 ```julia
 Embryo() => Birth(), Larva() => Completion{Larva}(), Juvenile() => Puberty()
+```
+
+or at the `Onset` of a `Metamorphosis` stage, e.g. a leptocephalus:
+
+```julia
+Larva() => Onset{Metamorphosis}(), Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}()
 ```
 """
 struct Larva{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}

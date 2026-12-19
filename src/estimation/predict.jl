@@ -24,7 +24,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         duration = isnothing(data.duration) ? nothing : map(data.duration) do x
             par_x, trans_x = at(x)
-            period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc)
+            period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc) + period_delay(x, model, par)
         end,
         # Only calculate reproduction when needed
         reproduction = if isnothing(data.reproduction)
@@ -76,7 +76,12 @@ Time at reference temperature between the transitions of `Period{A,B}` data `x`,
 for the sex of `x` if it is wrapped in `Female` or `Male`.
 """
 period_time(x::Period{A,B}, trans, par, sex=identity) where {A,B} =
-    (trans[sex(B())].τ - trans[sex(A())].τ) / par.k_M
+    (scaled_age_at(B, trans, sex) - scaled_age_at(A, trans, sex)) / par.k_M
+
+# Periods from fertilisation include the delay before development starts,
+# which is not temperature corrected
+period_delay(x::Period{A}, o, par) where A = A <: Fertilisation ? development_delay(o, par) : zero(oneunit(par.k_M)^-1)
+period_delay(x::Union{Female,Male}, o, par) = period_delay(x.val, o, par)
 period_time(x::Female, trans, par) = period_time(x.val, trans, par, Female)
 period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
 
@@ -225,10 +230,17 @@ function predict_variate(dependent::Union{Length,WetWeight}, independent::TimeSi
         at_scaled_state((stage, state) -> observed(dependent, state, pars), o, pars, trans, condition)
     end
 end
-scaled_age_at(::Type{<:Fertilisation}, trans) = 0.0
-scaled_age_at(::Type{X}, trans) where X = trans[X()].τ
+scaled_age_at(::Type{<:Fertilisation}, trans, sex=identity) = 0.0
+scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ
 
 # Physical observations of a scaled state
 observed(::Length, state, pars) = state.l * pars.L_m / pars.del_M
 observed(::WetWeight, state, pars) =
     wet_weight(state.l * pars.L_m, scaled_reserve_density(state, pars.g), pars.ω)
+
+# Periods between transitions measured at a series of temperatures
+function predict_variate(dependent::Period, independent::Temperature, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    t = period_time(dependent, transition_state, pars)
+    delay = period_delay(dependent, o, pars)
+    return map(T -> t / tempcorr(temperatureresponse(o), pars, T) + delay, independent.val)
+end
