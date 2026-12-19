@@ -157,6 +157,19 @@ struct WetWeight{T} <: Data
     val::T
 end
 """
+    OxygenConsumption <: Data
+
+    OxygenConsumption(data)
+
+Wrapper for O2 consumption rate data, e.g. in ml/h.
+
+Usually the `dependent` of a `Univariate` with `WetWeight` independent,
+e.g. `Univariate(WetWeight(34.6u"g"), OxygenConsumption(64.7u"ml/hr"))`.
+"""
+struct OxygenConsumption{T} <: Data
+    val::T
+end
+"""
     Duration{X} <: Data
 
     Duration{X}(data)

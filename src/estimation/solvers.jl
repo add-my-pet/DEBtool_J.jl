@@ -296,6 +296,7 @@ _combine(x::Pair, ref::Pair) = x
 _combine(x::ExperimentalCondition, ref::ExperimentalCondition) = _combine(only(Flatten.flatten(x.val, SELECT)), only(Flatten.flatten(ref.val, SELECT)))
 _combine(x::Univariate, ref::Univariate) = _combine(only(Flatten.flatten(x.dependent, SELECT)), only(Flatten.flatten(ref.dependent, SELECT)))
 _combine(x::AbstractArray, ref::Univariate) = _combine(x, only(Flatten.flatten(ref.dependent, SELECT)))
+_combine(x::Number, ref::Univariate) = _combine(x, only(Flatten.flatten(ref.dependent, SELECT)))
 _combine(x::AbstractArray, ref::ExperimentalCondition) = _combine(x, ref.val)
 _combine(x::Number, ref::ExperimentalCondition) = _combine(x, ref.val)
 
@@ -310,6 +311,7 @@ _mean(x::Number, ref::Number) = x * 1.0
 _mean(x::ExperimentalCondition, ref::ExperimentalCondition) = _mean(only(Flatten.flatten(x.val, SELECT)), only(Flatten.flatten(ref.val, SELECT)))
 _mean(x::Univariate, ref::Univariate) = _mean(only(Flatten.flatten(x.dependent, SELECT)), only(Flatten.flatten(ref.dependent, SELECT)))
 _mean(x::AbstractArray, ref::Univariate) = _mean(x, only(Flatten.flatten(ref.dependent, SELECT)))
+_mean(x::Number, ref::Univariate) = _mean(x, only(Flatten.flatten(ref.dependent, SELECT)))
 _mean(x::AbstractArray, ref::ExperimentalCondition) = _mean(x, only(Flatten.flatten(ref.val, SELECT)))
 _mean(x::Number, ref::ExperimentalCondition) = _mean(x, only(Flatten.flatten(ref.val, SELECT)))
 

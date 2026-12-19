@@ -88,6 +88,18 @@ function predict_variate(dependent::Length, independent::Time, e::AbstractEstima
     Lw = Lw_i .- (Lw_i .- Lw_b) .* exp.(-rT_B .* independent.val)
     return Lw
 end
+# Wet weight is volume times an implicit density of 1 g/cm^3, as in AmP
+const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
+
+function predict_variate(dependent::OxygenConsumption, independent::WetWeight, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    (; f, ω, L_m) = pars
+    trans = transition_state[Female()]
+    map(independent.val) do Ww
+        L = cbrt(Ww / WET_WEIGHT_DENSITY / (1 + f * ω)) # cm, structural length
+        powers = scaled_powers_at_length(o, pars, trans, L / L_m)
+        oxygen_consumption(powers, pars, TC)
+    end
+end
 function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; f, k_M, L_m, v, ω) = pars
     L_b = transition_state[Birth()].derived.L # cm, length at birth, ultimate

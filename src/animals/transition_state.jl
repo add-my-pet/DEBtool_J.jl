@@ -83,23 +83,30 @@ function ode_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     state = scaled_stage_entry(stage, previous.val.state, pars)
+    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
+    state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
+    derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
+    return rebuild(at, (; state, τ, derived))
+end
+
+# Solve the scaled ODE of `stage` from `state` at scaled time `τ_start`,
+# until `callback` terminates it. Returns the final state and scaled time.
+function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
-    problem = ODEProblem(state_reconstructor, (previous.val.τ, 1e20), rebuild(stage, mbe))
+    problem = ODEProblem(state_reconstructor, (τ_start, 1e20), rebuild(stage, mbe))
     sol = solve(problem, Tsit5();
         save_everystep=false, save_start=false, save_end=false,
         abstol=1e-9, reltol=1e-9,
         callback,
     )
-    # An unreachable transition never triggers the callback, so nothing is saved.
+    # An unreachable end never triggers the callback, so nothing is saved.
     # NaN propagates to later transitions and predictions, which `predict` reports as failed.
     reached = !isempty(sol.t)
     state = to_obj(state_reconstructor, reached ? sol[1] : problem.u0 .* NaN)
     τ = reached ? sol.t[1] : NaN
-    derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
-    return rebuild(at, (; state, τ, derived))
+    return state, τ
 end
 
 birth_τ(::Birth, trans, τ) = τ

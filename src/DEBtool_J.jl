@@ -28,7 +28,7 @@ export Embryo, Foetus, Baby, Juvenile, Metamorphosis, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
 export AtTemperature, AtFood, ParameterRef, Weighted
-export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
+export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
 export Consistent, MatlabCompatible
@@ -66,6 +66,7 @@ include("animals/ode/utils.jl")
 include("animals/ode/rates.jl")
 include("animals/ode/scaled.jl")
 include("animals/ode/unscaled.jl")
+include("animals/powers.jl")
 
 include("estimation/loss.jl")
 include("estimation/solvers.jl")
