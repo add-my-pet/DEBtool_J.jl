@@ -3,7 +3,7 @@ EstimationData(;
     # evironment = ConstantEnvironment(; temperature=u"K"(22.0u"°C"), food=1.0),
     # environment = ConstantEnvironment(; temperature=u"K"(30.0u"°C"), food=1.0),
     temperature=u"K"(22.0u"°C"),
-    timesincefertilisation=(
+    timesincefertilization=(
         Birth(78.0u"d"),
         Birth(AtTemperature(u"K"(30.0u"°C"), 48.0u"d")),
         Female(Ultimate(20.9 * 365.0u"d")),

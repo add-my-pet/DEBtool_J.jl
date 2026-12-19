@@ -1,4 +1,4 @@
-# TODO reorganise where these functions live
+# TODO reorganize where these functions live
 
 """
     incomplete_beta(x0, x1)
@@ -30,7 +30,7 @@ function incomplete_beta(x0::Number, x1::Number)
     return f1 - f0
 end
 
-# This is an optimisations of beta0 that precalculates f1 from x1
+# This is an optimization of beta0 that precalculates f1 from x1
 function incomplete_beta_precalc(x0::Number, f1::Number)
     f0 = incomplete_beta_side(x0)
     return f1 - f0
@@ -51,7 +51,7 @@ end
 # was petregr_f
 # Finds parameter values for a pet that minimizes the lossfunction using Nelder Mead's simplex method using a filter
 #
-# TODO: single objective/loss/filter function, and replace this with Optimisation.jl or similar
+# TODO: single objective/loss/filter function, and replace this with Optimization.jl or similar
 # (We shouldn't have our own optimizer)
 function optimize!(objective, filter, loss, estimator::Estimator{DEBNelderMead}, qvec::Vector)
     info = true # initiate info setting

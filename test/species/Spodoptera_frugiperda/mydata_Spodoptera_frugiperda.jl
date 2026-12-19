@@ -1,6 +1,6 @@
 EstimationData(;
     temperature = u"K"(25u"°C"),
-    timesincefertilisation = (
+    timesincefertilization = (
         AtTemperature(u"K"(22.0u"°C"), Birth(4.4u"d")),
     ),
     timesincebirth = (

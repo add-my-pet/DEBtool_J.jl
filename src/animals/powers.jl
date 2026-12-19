@@ -4,7 +4,7 @@
 Energy fluxes (powers) of an organism in scaled `state` during `stage`,
 in units of `{p_Am} L_m^2`, as MATLAB `scaled_power`.
 
-Returns a `NamedTuple` with fields `assimilation`, `mobilisation`, `somatic`,
+Returns a `NamedTuple` with fields `assimilation`, `mobilization`, `somatic`,
 `maturity`, `growth`, `reproduction`, `dissipation` and `buffer`, the flux into the reproduction buffer.
 Here `reproduction` is maturation in stages that are still maturing.
 """
@@ -15,16 +15,16 @@ function scaled_powers(stage::AbstractLifeStage, state, par)
     s_M = acceleration(morph(stage), state)
     ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g))
     assimilation = stage_food(stage, f) * s_M * l^2
-    mobilisation = u_E * (g * s_M / l - ρ)
+    mobilization = u_E * (g * s_M / l - ρ)
     somatic = κ * l^2 * (l + s_M * l_T)
     maturity = k * (1 - κ) * v_H # scaled maturity v_H includes the 1 / (1 - κ)
-    growth = max(zero(somatic), κ * mobilisation - somatic)
-    reproduction = max(zero(maturity), (1 - κ) * mobilisation - maturity)
+    growth = max(zero(somatic), κ * mobilization - somatic)
+    reproduction = max(zero(maturity), (1 - κ) * mobilization - maturity)
     # Only reproduction fixed in eggs is not dissipated
     dissipation = somatic + maturity + (1 - to_reproduction(stage, κ_R)) * reproduction
     # Flux into the reproduction buffer, zero while maturing
     buffer = to_reproduction(stage, reproduction)
-    return (; assimilation, mobilisation, somatic, maturity, growth, reproduction, dissipation, buffer)
+    return (; assimilation, mobilization, somatic, maturity, growth, reproduction, dissipation, buffer)
 end
 
 """
@@ -38,7 +38,7 @@ The state is found by solving the stage ODE from its start until `condition`.
 function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
     lc = lifecycle(o)
     stages = map(first, values(lc))
-    init = Fertilisation((; state=ode_initial_state(first_stage(lc), pars, transitions), τ=0.0))
+    init = Fertilization((; state=ode_initial_state(first_stage(lc), pars, transitions), τ=0.0))
     return _at_scaled_state(f, o, pars, condition, init, stages, values(transitions))
 end
 # Egg embryos start from the initial reserve, set by the length at birth

@@ -32,20 +32,20 @@ struct MatlabCompatible <: AbstractConvention end
 """
     AbstractDevelopmentDelay
 
-Whether development starts at fertilisation, or after a delay
+Whether development starts at fertilization, or after a delay
 such as delayed implantation or egg dormancy.
 """
 abstract type AbstractDevelopmentDelay end
 """
     NoDevelopmentDelay <: AbstractDevelopmentDelay
 
-Development starts at fertilisation. The default.
+Development starts at fertilization. The default.
 """
 struct NoDevelopmentDelay <: AbstractDevelopmentDelay end
 """
     DevelopmentDelay <: AbstractDevelopmentDelay
 
-Development starts at time `t_0` after fertilisation.
+Development starts at time `t_0` after fertilization.
 The delay is not temperature corrected, as in add-my-pet.
 """
 struct DevelopmentDelay <: AbstractDevelopmentDelay end
@@ -59,7 +59,7 @@ development_delay(::DevelopmentDelay, par) = par.t_0
 Animal object specifies lifestages, temperature response,
 reproduction and other animal traits and structure.
 
-Model behaviour follows from the structure of the `lifecycle`.
+Model behavior follows from the structure of the `lifecycle`.
 """
 @kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
     lifecycle::L

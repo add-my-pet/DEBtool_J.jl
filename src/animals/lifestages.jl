@@ -49,7 +49,7 @@ struct NoFeeding <: AbstractFeeding end
 """
     AbstractAllocation
 
-Abstract supertype for the allocation of the `1 - κ` fraction of mobilised reserve.
+Abstract supertype for the allocation of the `1 - κ` fraction of mobilized reserve.
 """
 abstract type AbstractAllocation end
 """
@@ -267,7 +267,7 @@ ConstructionBase.constructorof(::Type{<:Instar{N,M,A}}) where {N,M,A} = Instar{N
 """
     allocation(stage::AbstractLifeStage)
 
-Where the `1 - κ` fraction of mobilised reserve goes in a life stage:
+Where the `1 - κ` fraction of mobilized reserve goes in a life stage:
 `Maturing()` or `Reproducing()`. Only `Instar` stages can be either.
 """
 allocation(::AbstractLifeStage) = Maturing()
@@ -306,11 +306,11 @@ abstract type AbstractTransition{T} <: AbstractEvent end
 (::Type{Tr})() where Tr<:AbstractTransition = Tr(nothing)
 
 """
-    Fertilisation <: AbstractTransition
+    Fertilization <: AbstractTransition
 
-Fertilisation event.
+Fertilization event.
 """
-struct Fertilisation{T} <: AbstractTransition{T}
+struct Fertilization{T} <: AbstractTransition{T}
     val::T
 end
 """

@@ -13,7 +13,7 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
-    init = (Fertilisation((; state=init_scaled_state(first_stage(lifecycle), pars), τ=0.0)),)
+    init = (Fertilization((; state=init_scaled_state(first_stage(lifecycle), pars), τ=0.0)),)
     states = _fold_transitions(e, o, pars, init, values(lifecycle)...)
     # Remove the init state
     return Transitions(Base.tail(states)...)
@@ -124,7 +124,7 @@ egg_scaled_state(stage::AbstractEmbryo, pars, l_b) =
 
 function compute_transition_state(
     stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
-    pars, trans::Transitions, previous::Fertilisation
+    pars, trans::Transitions, previous::Fertilization
 )
     state = egg_scaled_state(stage, pars, scaled_age(Birth(), pars, pars.f).l)
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)

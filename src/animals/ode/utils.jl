@@ -1,7 +1,7 @@
 
 # This file holds simulation code adapted from amptool
 # Its written so there is only one simulation function and one timestep function,
-# model differences are/will be handled with different callbacks, initialisation and acceleration functions
+# model differences are/will be handled with different callbacks, initialization and acceleration functions
 
 @kwdef struct MetabolismBehaviorEnvironment{M,B,E,P}
     metabolism::M 

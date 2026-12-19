@@ -2,7 +2,7 @@ using StaticArrays: @SVector
 # TODO does this even need the field names, they could be wrappers
 EstimationData(;
     temperature=u"K"(39.0u"°C"),
-    timesincefertilisation=(
+    timesincefertilization=(
         Ultimate(9 * 365.0u"d"),
     ),
     timesincebirth=(

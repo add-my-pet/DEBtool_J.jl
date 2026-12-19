@@ -1,7 +1,7 @@
 abstract type AbstractEstimationData end
 
 @kwdef struct EstimationFields{TSC,TSB,L,WW,DW,R,D,G,V,P} <: AbstractEstimationData
-    timesincefertilisation::TSC = nothing
+    timesincefertilization::TSC = nothing
     timesincebirth::TSB = nothing
     length::L = nothing
     wetweight::WW = nothing
@@ -14,7 +14,7 @@ abstract type AbstractEstimationData end
 end
 function Base.show(io::IO, ef::EstimationFields)
     println(io, "EstimationFields(;")
-    isnothing(ef.timesincefertilisation) || println(io, "    timesincefertilisation = "    , ef.timesincefertilisation, ",")
+    isnothing(ef.timesincefertilization) || println(io, "    timesincefertilization = "    , ef.timesincefertilization, ",")
     isnothing(ef.timesincebirth) || println(io, "    timesincebirth = "    , ef.timesincebirth, ",")
     isnothing(ef.length) || println(io, "    length = "    , ef.length, ",")
     isnothing(ef.wetweight) || println(io, "    wetweight = "    , ef.wetweight, ",")
@@ -41,7 +41,7 @@ A wrapper for all data used to estimate model parameters in [`estimate`](@ref).
 # Keywords
 
 - `temperature`:
-- `timesincefertilisation`:
+- `timesincefertilization`:
 - `timesincebirth`:
 - `length`:
 - `wetweight`:
@@ -142,7 +142,7 @@ end
     TimeSince{X}(data)
 
 Wrapper for time data since transition `X`, e.g. `TimeSince{Settlement}`
-or `TimeSince{Fertilisation}` for age. Usually the `independent` argument
+or `TimeSince{Fertilization}` for age. Usually the `independent` argument
 to `Univariate` or `Multivariate` datasets. Plain `Time` is time since `Birth`.
 """
 struct TimeSince{X,T} <: Data

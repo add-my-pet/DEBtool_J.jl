@@ -20,7 +20,7 @@ growth_rate(::Accelerated{M}, r) where M = growth_rate(M(), r)
 d_acceleration(::V1Morph, s_M, r) = s_M * r / 3
 d_acceleration(::AbstractMorph, s_M, r) = zero(s_M * r)
 
-# The 1 - κ fraction of mobilised reserve, net of maturity maintenance,
+# The 1 - κ fraction of mobilized reserve, net of maturity maintenance,
 # goes to maturity or to the reproduction buffer
 to_maturity(stage::AbstractLifeStage, flux) = to_maturity(allocation(stage), flux)
 to_maturity(::Maturing, flux) = flux

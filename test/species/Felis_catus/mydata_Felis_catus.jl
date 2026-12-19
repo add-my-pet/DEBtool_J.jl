@@ -5,7 +5,7 @@ EstimationData(;
         Weighted(5.0, Puberty(289.0u"d")),
         Male(Puberty(304.0u"d")),
     ),
-    timesincefertilisation=(
+    timesincefertilization=(
         Ultimate(30 * 365.0u"d"),
     ),
     wetweight=(

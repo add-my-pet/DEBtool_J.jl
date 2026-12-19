@@ -16,20 +16,20 @@ function compute_reproduction_rate(
     (; κ, κ_R, k_J, E_Hp, p_Am) = p
     U_Hp = E_Hp / p_Am # cm^2 d, scaled maturity at puberty
     (; UE0) = initial_scaled_reserve(first_stage, p, trans[Birth()].state.l)
-    SC = scaled_mobilisation(morph(adult), p, trans[Ultimate()])
+    SC = scaled_mobilization(morph(adult), p, trans[Ultimate()])
     SR = (1 - κ) * SC - k_J * U_Hp
     return κ_R * SR / UE0
 end
 
-# Scaled mobilisation flux p_C/ {p_Am} at ultimate length, with growth
-function scaled_mobilisation(::AbstractMorph, p::NamedTuple, ultimate::NamedTuple)
+# Scaled mobilization flux p_C/ {p_Am} at ultimate length, with growth
+function scaled_mobilization(::AbstractMorph, p::NamedTuple, ultimate::NamedTuple)
     (; g, f, L_T, L_m) = p
     (; L) = ultimate.derived
     (; s_M) = ultimate.state
     return f * L^2 * (s_M * (g + L_T / L_m) + L / L_m) / (f + g)
 end
-# Without growth all assimilated reserve is mobilised
-function scaled_mobilisation(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTuple, ultimate::NamedTuple)
+# Without growth all assimilated reserve is mobilized
+function scaled_mobilization(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTuple, ultimate::NamedTuple)
     (; f) = p
     (; L) = ultimate.derived
     (; s_M) = ultimate.state

@@ -1,4 +1,4 @@
-# Initial state at fertilisation, from the first life stage.
+# Initial state at fertilization, from the first life stage.
 # An egg embryo is only solved in closed form, so has no ODE state.
 #
 # State variables:
@@ -42,14 +42,14 @@ function d_scaled(state, stage::AbstractLifeStage, τ)
     e = scaled_reserve_density(state, g)
     s_M = acceleration(morph(stage), state)
     ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g)) # -, scaled specific growth rate
-    mobilisation = u_E * (g * s_M / l - ρ)
-    du_E = f * s_M * l^2 - mobilisation # d/d τ u_E
+    mobilization = u_E * (g * s_M / l - ρ)
+    du_E = f * s_M * l^2 - mobilization # d/d τ u_E
     dl = l * ρ / 3 # d/d τ l
     ds_M = d_acceleration(morph(stage), state.s_M, ρ) # d/d τ s_M
-    dv_H = to_maturity(stage, mobilisation - k * v_H) # d/d τ v_H
-    dv_R = to_reproduction(stage, mobilisation - k * v_H) # d/d τ v_R
+    dv_H = to_maturity(stage, mobilization - k * v_H) # d/d τ v_H
+    dv_R = to_reproduction(stage, mobilization - k * v_H) # d/d τ v_R
 
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state.aging, state, ρ, mobilisation, par))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state.aging, state, ρ, mobilization, par))
 end
 
 function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, start, template)
@@ -68,9 +68,9 @@ function scaled_transition_callback(stage, tr::Ultimate, pars, trans, start, tem
 end
 
 """
-    d_scaled_aging(aging, state, ρ, mobilisation, par)
+    d_scaled_aging(aging, state, ρ, mobilization, par)
 
-Aging rates driven by the stage's own reserve mobilisation and growth,
+Aging rates driven by the stage's own reserve mobilization and growth,
 following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
 
 ## State variables for `aging` field
@@ -82,14 +82,14 @@ following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
 
 `aging` is `()` when not tracked, e.g. before birth.
 """
-d_scaled_aging(::Tuple{}, state, ρ, mobilisation, par) = ()
-function d_scaled_aging(aging::NamedTuple, state, ρ, mobilisation, par)
+d_scaled_aging(::Tuple{}, state, ρ, mobilization, par) = ()
+function d_scaled_aging(aging::NamedTuple, state, ρ, mobilization, par)
     (; g, s_G, h_a, k_M) = par
     (; q, h_A, S) = aging
     l3 = state.l^3
-    # Mobilisation per unit of scaled reserve capacity, e (g s_M / l - ρ) in MATLAB
-    specific_mobilisation = g * mobilisation / l3
-    dq = (q * l3 * s_G + h_a / k_M^2) * specific_mobilisation - ρ * q
+    # Mobilization per unit of scaled reserve capacity, e (g s_M / l - ρ) in MATLAB
+    specific_mobilization = g * mobilization / l3
+    dq = (q * l3 * s_G + h_a / k_M^2) * specific_mobilization - ρ * q
     dh_A = q - ρ * h_A
     dS = -h_A * S
     dt = S

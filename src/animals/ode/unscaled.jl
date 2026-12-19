@@ -17,7 +17,7 @@ function initialise_state(::AbstractEnvironment, ::MetabolismBehaviorEnvironment
     return NamedTuple()
 end
 
-# State at fertilisation
+# State at fertilization
 #
 # State variables:
 # - `E`: J, reserve energy

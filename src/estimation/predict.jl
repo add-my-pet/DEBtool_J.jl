@@ -7,7 +7,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     at(x) = conditions(x, e, model, par, transitions)
 
     predictions = EstimationFields(
-        timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, at, tr, par, data.timesincefertilisation, tc, development_delay(model, par)),
+        timesincefertilization = isnothing(data.timesincefertilization) ? nothing : _temp_correct_predictions(x -> x.derived.a, at, tr, par, data.timesincefertilization, tc, development_delay(model, par)),
         timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, at, tr, par, data.timesincebirth, tc, zero(tc / par.k_M)),
         length = isnothing(data.length) ? nothing : map(data.length) do x
             par_x, trans_x = at(x)
@@ -78,9 +78,9 @@ for the sex of `x` if it is wrapped in `Female` or `Male`.
 period_time(x::Period{A,B}, trans, par, sex=identity) where {A,B} =
     (scaled_age_at(B, trans, sex) - scaled_age_at(A, trans, sex)) / par.k_M
 
-# Periods from fertilisation include the delay before development starts,
+# Periods from fertilization include the delay before development starts,
 # which is not temperature corrected
-period_delay(x::Period{A}, o, par) where A = A <: Fertilisation ? development_delay(o, par) : zero(oneunit(par.k_M)^-1)
+period_delay(x::Period{A}, o, par) where A = A <: Fertilization ? development_delay(o, par) : zero(oneunit(par.k_M)^-1)
 period_delay(x::Union{Female,Male}, o, par) = period_delay(x.val, o, par)
 period_time(x::Female, trans, par) = period_time(x.val, trans, par, Female)
 period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
@@ -180,7 +180,7 @@ end
 
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
 # Initial wet weight of an egg or foetus is its reserve, as in AmP
-function predict_wetweight(::Fertilisation, o::DEBAnimal, par, transitions)
+function predict_wetweight(::Fertilization, o::DEBAnimal, par, transitions)
     (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), par, transitions[Birth()].state.l)
     return initial_wet_weight(UE0, par)
 end
@@ -211,7 +211,7 @@ predict_variate(dependent::WetWeight, independent::WetWeight, e::AbstractEstimat
     independent.val
 predict_dryweight(x, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_V / WET_WEIGHT_DENSITY)
 # The egg is all reserve, so its dry weight is the reserve dry mass
-predict_dryweight(x::Fertilisation, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_E / WET_WEIGHT_DENSITY)
+predict_dryweight(x::Fertilization, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * (par.d_E / WET_WEIGHT_DENSITY)
 
 # Cumulative reproduction over time since birth, at temperature correction TC
 function predict_variate(dependent::CumulativeReproduction, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -230,7 +230,7 @@ function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, i
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     # Age includes the delay before development starts
-    delay = X <: Fertilisation ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
+    delay = X <: Fertilization ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
     return map(independent.val) do t
         condition = TimeThreshold(τ_X + (t - delay) * TC * pars.k_M)
         at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, TC), o, pars, trans, condition)
@@ -252,7 +252,7 @@ _per_observation(x, vals) = map(_ -> x, vals)
 predict_variate(dependent::Change, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent.val, independent, e, o, pars, transition_state, TC) .- independent.val
 
-scaled_age_at(::Type{<:Fertilisation}, trans, sex=identity) = 0.0
+scaled_age_at(::Type{<:Fertilization}, trans, sex=identity) = 0.0
 scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ
 
 # Physical observations of a scaled state
