@@ -37,6 +37,7 @@ maturity_threshold(::Onset{Metamorphosis}, par) = par.E_Hs
 maturity_threshold(::Settlement, par) = par.E_Hs
 maturity_threshold(::Weaning, par) = par.E_Hx
 maturity_threshold(::Completion{V1Morph}, par) = par.E_Hj
+maturity_threshold(::Completion{Larva}, par) = par.E_Hj
 maturity_threshold(::Puberty, par) = par.E_Hp
 maturity_threshold(::Emergence, par) = par.E_He
 scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par), par)

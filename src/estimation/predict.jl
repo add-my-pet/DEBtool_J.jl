@@ -18,6 +18,10 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
             predict_wetweight(x, model, par_x, trans_x)
         end,
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
+        duration = isnothing(data.duration) ? nothing : map(data.duration) do x
+            par_x, trans_x = at(x)
+            period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc)
+        end,
         # Only calculate reproduction when needed
         reproduction = if isnothing(data.reproduction)
             nothing
@@ -54,12 +58,23 @@ Parameters and transitions for the experimental conditions of data point `x`.
 Transitions are recomputed when `x` is at a different food level.
 """
 conditions(x, e, model, par, transitions) = (par, transitions)
-conditions(x::Union{AbstractTransition,Sex,DataContext}, e, model, par, transitions) =
+conditions(x::Union{AbstractTransition,Sex,DataContext,Period}, e, model, par, transitions) =
     conditions(x.val, e, model, par, transitions)
 function conditions(x::AtFood, e, model, par, transitions)
     par_f = merge(par, (; f=resolve(x.f, par)))
     return par_f, compute_transition_state(e, model, par_f)
 end
+
+"""
+    period_time(x, transitions, par)
+
+Time at reference temperature between the transitions of `Period{A,B}` data `x`,
+for the sex of `x` if it is wrapped in `Female` or `Male`.
+"""
+period_time(x::Period{A,B}, trans, par, sex=identity) where {A,B} =
+    (trans[sex(B())].τ - trans[sex(A())].τ) / par.k_M
+period_time(x::Female, trans, par) = period_time(x.val, trans, par, Female)
+period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
 
 # Temperature correction for data point `x`, or the default `tc`
 # Shape does not affect dynamics, only the conversion to physical length
@@ -67,7 +82,7 @@ conditions(x::WithShapeCoefficient, e, model, par, transitions) =
     conditions(x.val, e, model, merge(par, (; del_M=resolve(x.del_M, par))), transitions)
 
 data_tempcorr(x, tr, par, tc) = tc
-data_tempcorr(x::Union{AbstractTransition,Sex,DataContext}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
+data_tempcorr(x::Union{AbstractTransition,Sex,DataContext,Period}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
 data_tempcorr(x::AtTemperature, tr, par, tc) = tempcorr(tr, par, x.t)
 
 function predict_variate(us::Tuple, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)

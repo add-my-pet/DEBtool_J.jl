@@ -222,6 +222,20 @@ struct Imago{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
 """
+    Larva <: AbstractLifeStageOptionalFeeding
+    Larva{Morph,Feeding}([val])
+
+Larval life stage after `Birth`, ending in instantaneous metamorphosis
+at `Completion{Larva}`, at maturity level `E_Hj`, e.g. a tadpole:
+
+```julia
+Embryo() => Birth(), Larva() => Completion{Larva}(), Juvenile() => Puberty()
+```
+"""
+struct Larva{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
+    val::T
+end
+"""
     Metamorphosis <: AbstractLifeStageOptionalFeeding
     Metamorphosis{Morph,Feeding}([val])
 
