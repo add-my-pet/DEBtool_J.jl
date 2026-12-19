@@ -5,11 +5,11 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     tc = tempcorr(tr, par, temperature)
 
     predictions = EstimationFields(
-        timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, tr, par, transitions, data.timesincefertilisation, tc),
-        timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, tr, par, transitions, data.timesincebirth, tc),
+        timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, tr, par, transitions, data.timesincefertilisation, tc, development_delay(model, par)),
+        timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, tr, par, transitions, data.timesincebirth, tc, zero(tc / par.k_M)),
         length = isnothing(data.length) ? nothing : map(x -> transitions[x].derived.L / par.del_M, data.length),
         wetweight = isnothing(data.wetweight) ? nothing : map(x -> predict_wetweight(x, model, par, transitions), data.wetweight),
-        gestation = isnothing(data.gestation) ? nothing : gestation(par, transitions[Birth()].τ, tc),
+        gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         # Only calculate reproduction when needed
         reproduction = if isnothing(data.reproduction)
             nothing
@@ -37,12 +37,13 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     return (; predictions, info)
 end
 
-function _temp_correct_predictions(fieldgetter::Function, tr, par::NamedTuple, ls::Transitions, pred, tc::Number)
+# `offset` is added after temperature correction, e.g. the development delay
+function _temp_correct_predictions(fieldgetter::Function, tr, par::NamedTuple, ls::Transitions, pred, tc::Number, offset)
     map(pred) do p
         if p isa AbstractTransition{<:AtTemperature}
-            rebuild(p, fieldgetter(ls[p]) / tempcorr(tr, par, p.val.t))
+            rebuild(p, offset + fieldgetter(ls[p]) / tempcorr(tr, par, p.val.t))
         else
-            rebuild(p, fieldgetter(ls[p]) / tc)
+            rebuild(p, offset + fieldgetter(ls[p]) / tc)
         end
     end
 end

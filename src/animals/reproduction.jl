@@ -37,11 +37,10 @@ function scaled_mobilisation(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTu
 end
 
 """
-    gestation(pars::NamedTuple, τ_b, TC)
+    gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC)
 
-Calculate gestation time given scaled time to birth and temperature. 
+Calculate gestation time given scaled time to birth and temperature,
+including any development delay.
 """
-function gestation(pars::NamedTuple, τ_b, TC)
-    (; t_0, k_M) = pars
-    t_0 + τ_b / k_M / TC  # d, gestation time at f and T
-end
+gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC) =
+    development_delay(model, pars) + τ_b / pars.k_M / TC  # d, gestation time at f and T

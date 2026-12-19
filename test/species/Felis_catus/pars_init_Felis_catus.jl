@@ -35,6 +35,7 @@ par = (;
 organism=stx_animal(;
     temperatureresponse=ArrheniusResponse(),
     convention=MatlabCompatible(),
+    developmentdelay=DevelopmentDelay(),
     lifecycle=LifeCycle(
         Foetus() => Birth(),
         Baby() => Dimorphic(Female(Weaning()), Male(Weaning())),

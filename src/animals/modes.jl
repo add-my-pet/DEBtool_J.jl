@@ -30,6 +30,30 @@ Reproduce MATLAB DEBtool add-my-pet predictions, including its inconsistencies:
 struct MatlabCompatible <: AbstractConvention end
 
 """
+    AbstractDevelopmentDelay
+
+Whether development starts at fertilisation, or after a delay
+such as delayed implantation or egg dormancy.
+"""
+abstract type AbstractDevelopmentDelay end
+"""
+    NoDevelopmentDelay <: AbstractDevelopmentDelay
+
+Development starts at fertilisation. The default.
+"""
+struct NoDevelopmentDelay <: AbstractDevelopmentDelay end
+"""
+    DevelopmentDelay <: AbstractDevelopmentDelay
+
+Development starts at time `t_0` after fertilisation.
+The delay is not temperature corrected, as in add-my-pet.
+"""
+struct DevelopmentDelay <: AbstractDevelopmentDelay end
+
+development_delay(::NoDevelopmentDelay, par) = zero(par.k_M^-1)
+development_delay(::DevelopmentDelay, par) = par.t_0
+
+"""
     DEBAnimal
 
 Animal object specifies lifestages, temperature response,
@@ -37,10 +61,11 @@ reproduction and other animal traits and structure.
 
 Model behaviour follows from the structure of the `lifecycle`.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention} <: AbstractDEBOrganism
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBOrganism
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
     convention::C = Consistent()
+    developmentdelay::DD = NoDevelopmentDelay()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
@@ -48,6 +73,7 @@ end
 
 lifecycle(model::DEBAnimal) = model.lifecycle
 convention(model::DEBAnimal) = model.convention
+development_delay(model::DEBAnimal, par) = development_delay(model.developmentdelay, par)
 lifestates(model::DEBAnimal) = lifestages(lifecycle(model))
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # reproduction(model::DEBAnimal) = model.reproduction
