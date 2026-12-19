@@ -8,7 +8,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, tr, par, transitions, data.timesincefertilisation, tc),
         timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, tr, par, transitions, data.timesincebirth, tc),
         length = isnothing(data.length) ? nothing : map(x -> transitions[x].derived.L / par.del_M, data.length),
-        wetweight = isnothing(data.wetweight) ? nothing : map(x -> transitions[x].derived.Ww, data.wetweight),
+        wetweight = isnothing(data.wetweight) ? nothing : map(x -> predict_wetweight(x, model, par, transitions), data.wetweight),
         gestation = isnothing(data.gestation) ? nothing : gestation(par, transitions[Birth()].τ, tc),
         # Only calculate reproduction when needed
         reproduction = if isnothing(data.reproduction)
@@ -111,3 +111,12 @@ function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEst
     Ww = (L_i .- (L_i .- L_b) .* exp.(-rT_B .* independent.val)) .^ 3 .* (oneunit(f) + f * ω) # g, wet weight
     return Ww
 end
+
+predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
+# Initial wet weight of an egg or foetus is its reserve, as in AmP
+function predict_wetweight(::Fertilisation, o::DEBAnimal, par, transitions)
+    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), par, transitions[Birth()].state.l)
+    return initial_wet_weight(UE0, par)
+end
+# Reserve dry mass, as volume at the reserve density d_E
+initial_wet_weight(UE0, par) = UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
