@@ -29,6 +29,11 @@ function _defaultweight(d::Weighted)
         error("$v is not a valid type to add weight to")
     end
 end
+# Weights per member are used as they are
+function _defaultweight(d::Weighted{<:AbstractArray})
+    length(d.weight) == length(_innermost(d)) || error("$(length(d.weight)) weights for $(length(_innermost(d))) values")
+    return d.weight
+end
 _innermost(d::Union{Data,Sex,AbstractTransition,AbstractLifeStage}) = _innermost(d.val)
 _innermost(d) = d
 

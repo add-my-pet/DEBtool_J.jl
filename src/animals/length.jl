@@ -95,8 +95,8 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     end
 
     if i == ni || lb < zero(lb) || lb > oneunit(lb) || isnan(norm) || isnan(lb) # no convergence
-        # try to recover with a shooting method
-        error("This branch has not been tested")
+        # TODO recover with a shooting method, as get_lb2 in DEBtool_M
+        return oftype(lb, NaN), false
     end
 
     info == false && @warn "no convergence of l_b"

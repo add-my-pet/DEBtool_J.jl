@@ -44,7 +44,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     )
 
     # Unreachable transitions give NaN predictions
-    info = all(isfinite, Flatten.flatten(predictions, Number))
+    info = all(x -> all(isfinite, x), Flatten.flatten(predictions, Union{Number,AbstractArray}))
     return (; predictions, info)
 end
 
@@ -237,6 +237,8 @@ function predict_variate(dependent::CumulativeReproduction, independent::Time, e
     τ_b = trans[Birth()].τ
     return map(t -> cumulative_reproduction(o, pars, trans, τ_b + corrected_time(TC, zero(t), t) * pars.k_M), independent.val)
 end
+predict_variate(dependent::CumulativeReproduction, independent::TimeSince{Birth}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(dependent, Time(independent.val), e, o, pars, transition_state, TC)
 # Cumulative reproduction at a transition, e.g. lifetime reproduction at Ultimate
 function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]

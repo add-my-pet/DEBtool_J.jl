@@ -71,7 +71,8 @@ function EstimationData(;
         weights = defaultweights(EstimationFields(; raw_kw...))
     end
     weightless_kw = map(raw_kw) do kw
-        Flatten.modify(x -> x.val, kw, Weighted)
+        # Arrays hold values, not wrappers, so they are not searched
+        Flatten.modify(x -> x.val, kw, Weighted, AbstractArray)
     end
     data = EstimationFields(; weightless_kw...)
     return EstimationData(temperature, data, weights)
@@ -448,7 +449,8 @@ rebuild(t::TimeOffset, val) = TimeOffset(t.offset, val)
     Weighted(weight, val)
 
 A wrapper type to specify that observed data takes a specific weight.
-If `val` is an array a `Real` weight will be evenly distributed over all members.
+If `val` is an array a `Real` weight will be evenly distributed over all members,
+while an array of weights gives the weight of each member.
 
 # Example
 
@@ -458,11 +460,11 @@ This vector of lengths has a weight of 2.0 divided over its values.
 Weighted(2.0, lenghts)
 ```
 """
-struct Weighted{W<:Real,V} <: DataContext{W,V}
+struct Weighted{W<:Union{Real,AbstractArray{<:Real}},V} <: DataContext{W,V}
     weight::W
     val::V
 end
-Weighted(weight::Real) = Weighted(weight, nothing)
+Weighted(weight::Union{Real,AbstractArray{<:Real}}) = Weighted(weight, nothing)
 rebuild(w::Weighted, val) = Weighted(w.weight, val)
 
 

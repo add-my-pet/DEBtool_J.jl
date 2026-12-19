@@ -8,8 +8,9 @@ stage_food(stage::AbstractLifeStage, f) = stage_food(feeding(stage), f)
 stage_food(::Feeding, f) = f
 stage_food(::NoFeeding, f) = zero(f)
 
-# Scaled food supply from the mother to a foetus, very large for unlimited supply
-foetal_supply(par) = par.s_F
+# Scaled food supply from the mother to a foetus, very large for unlimited supply,
+# as in add-my-pet unless `s_F` is given
+foetal_supply(par) = get(par, :s_F, 1e10)
 
 # Specific growth rate `r` of a morph, from the rate of an isomorph
 growth_rate(::AbstractMorph, r) = r

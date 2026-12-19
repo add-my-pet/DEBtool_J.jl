@@ -191,7 +191,9 @@ _male_parameters(c, par, ::Dimorphic, rest...) = male_parameters(c, par)
 _male_parameters(c, par, ::Any, rest...) = _male_parameters(c, par, rest...)
 
 function male_parameters(c::AbstractConvention, par)
-    (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V, E_Hpm) = par
+    (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V) = par
+    # Males mature at the female threshold unless they have their own
+    E_Hpm = get(par, :E_Hpm, par.E_Hp)
     p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
     E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
     g = E_G / (κ * E_m)              # -, energy investment ratio
