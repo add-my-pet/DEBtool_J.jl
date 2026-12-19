@@ -275,19 +275,21 @@ end
 # It could be rewritten from scratch to be less confusing
 function struct2vector(data::EstimationFields, ref::EstimationFields)
     combined = _combine(data, ref)
-    return Flatten.flatten(combined, Number)
+    return Flatten.flatten(combined, LEAF)
 end
 function struct2means(data::EstimationFields, ref::EstimationFields)
     meanstruct = _mean(data, ref)
-    return Flatten.flatten(meanstruct, Number)
+    return Flatten.flatten(meanstruct, LEAF)
 end
 
-const SELECT = Union{Number,AbstractArray,ExperimentalCondition,Univariate}
+# Data sets are compared as numbers or arrays, not flattened further
+const LEAF = Union{Number,AbstractArray}
+const SELECT = Union{LEAF,ExperimentalCondition,Univariate}
 
 function _combine(data::EstimationFields, refs::EstimationFields)
     map(Flatten.flatten(data, SELECT), Flatten.flatten(refs, SELECT)) do d, ref
         _combine(d, ref)
-    end |> Flatten.flatten
+    end |> x -> Flatten.flatten(x, LEAF)
 end
 _combine(x::Number, ref::AbstractArray) = map(_ -> x, ref)
 _combine(x::AbstractArray, ref::AbstractArray) = x
@@ -303,7 +305,7 @@ _combine(x::Number, ref::ExperimentalCondition) = _combine(x, ref.val)
 function _mean(xs::EstimationFields, refs::EstimationFields)
     map(Flatten.flatten(xs, SELECT), Flatten.flatten(refs, SELECT)) do x, ref
         _mean(x, ref)
-    end |> Flatten.flatten
+    end |> x -> Flatten.flatten(x, LEAF)
 end
 _mean(x::Number, ref::AbstractArray) = map(_ -> x, ref)
 _mean(x::AbstractArray, ref::AbstractArray) = (m = mean(x); map(_ -> m, ref))
