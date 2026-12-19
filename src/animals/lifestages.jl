@@ -141,14 +141,37 @@ ConstructionBase.constructorof(::Type{L}) where L<:AbstractLifeStageOptionalFeed
     Base.typename(L).wrapper{M,F}
 
 """
-    Embryo <: AbstractLifeStageFeeding
+    AbstractEmbryo <: AbstractLifeStageNoFeeding
+
+Supertype for embryonic life stages before birth, that live on the
+reserve provided by the mother, inside or outside the egg.
+"""
+abstract type AbstractEmbryo{M,T} <: AbstractLifeStageNoFeeding{M,T} end
+"""
+    Embryo <: AbstractEmbryo
 
     Embryo([val])
     Embryo{Morph=Isomorph}([val])
 
-Life stage before birth.
+Life stage in the egg, before `Hatch` or `Birth`.
 """
-struct Embryo{M,T} <: AbstractLifeStageNoFeeding{M,T}
+struct Embryo{M,T} <: AbstractEmbryo{M,T}
+    val::T
+end
+"""
+    FreeEmbryo <: AbstractEmbryo
+
+    FreeEmbryo([val])
+    FreeEmbryo{Morph=Isomorph}([val])
+
+Hatched embryo still living on its yolk (an eleutheroembryo),
+between `Hatch` and `Birth`, the start of feeding:
+
+```julia
+Embryo() => Hatch(), FreeEmbryo() => Birth()
+```
+"""
+struct FreeEmbryo{M,T} <: AbstractEmbryo{M,T}
     val::T
 end
 # Used for mammals with support from mother...
@@ -277,6 +300,22 @@ Transition from `Embryo` or `Foetus` in an egg or inside
 the mothers body to a `Baby`, `Juvenile`, `Instar`.
 """
 struct Birth{T} <: AbstractTransition{T}
+    val::T
+end
+"""
+    Hatch <: AbstractTransition
+    Hatch([val])
+
+Hatching from the egg shell, at maturity level `E_Hh`, before `Birth`.
+The hatchling still lives on its yolk, as a `FreeEmbryo`:
+
+```julia
+Embryo() => Hatch(), FreeEmbryo() => Birth()
+```
+
+Where hatching coincides with the start of feeding, use `Birth`.
+"""
+struct Hatch{T} <: AbstractTransition{T}
     val::T
 end
 """

@@ -30,6 +30,7 @@ to_reproduction(::Maturing, flux) = zero(flux)
 to_reproduction(::Reproducing, flux) = flux
 
 # Maturity thresholds at transitions, unscaled and scaled
+maturity_threshold(::Hatch, par) = par.E_Hh
 maturity_threshold(::Birth, par) = par.E_Hb
 maturity_threshold(::Onset{V1Morph}, par) = par.E_Hs
 maturity_threshold(::Onset{Metamorphosis}, par) = par.E_Hs

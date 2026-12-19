@@ -114,6 +114,22 @@ birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
 ###############################################################################################################
 # Closed form solutions for specific stage structures
 
+# Hatching of an egg embryo, solved with the ODE from the initial reserve.
+# The initial reserve is set by the reserve density at birth, so birth is solved first.
+const EGG_SCALED_LENGTH = 1e-10
+
+function compute_transition_state(
+    stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
+    pars, trans::Transitions, previous::Fertilisation
+)
+    (; f) = pars
+    l_b = scaled_age(Birth(), pars, f).l
+    state = (; v_H=0.0, u_E=get_ue0(stage, pars, f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0, aging=())
+    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
+    state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
+    return Hatch((; state, τ, derived=metrics(state.l, τ, τ, pars)))
+end
+
 # Isomorphic embryo developing from an egg
 function compute_transition_state(
     stage::Embryo{Isomorph}, at::Birth, e::AbstractEstimator, o::DEBAnimal,
