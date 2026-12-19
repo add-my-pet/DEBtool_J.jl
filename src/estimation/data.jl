@@ -323,6 +323,27 @@ AtFood(f) = AtFood(f, nothing)
 rebuild(at::AtFood, val) = AtFood(at.f, val)
 
 """
+    WithShapeCoefficient(del_M, val)
+
+A wrapper type to specify that lengths in observed data were measured
+with shape coefficient `del_M`, rather than the default `del_M` parameter,
+e.g. for another length measure, an egg or larva, or males.
+`del_M` can be a number or a [`ParameterRef`](@ref).
+
+# Example
+
+```julia
+Male(Puberty(WithShapeCoefficient(ParameterRef(:del_Mm), 12.0u"cm")))
+```
+"""
+struct WithShapeCoefficient{D,V} <: ExperimentalCondition{D,V}
+    del_M::D
+    val::V
+end
+WithShapeCoefficient(del_M) = WithShapeCoefficient(del_M, nothing)
+rebuild(w::WithShapeCoefficient, val) = WithShapeCoefficient(w.del_M, val)
+
+"""
     Weighted(weight, val)
 
 A wrapper type to specify that observed data takes a specific weight.

@@ -62,6 +62,10 @@ function conditions(x::AtFood, e, model, par, transitions)
 end
 
 # Temperature correction for data point `x`, or the default `tc`
+# Shape does not affect dynamics, only the conversion to physical length
+conditions(x::WithShapeCoefficient, e, model, par, transitions) =
+    conditions(x.val, e, model, merge(par, (; del_M=resolve(x.del_M, par))), transitions)
+
 data_tempcorr(x, tr, par, tc) = tc
 data_tempcorr(x::Union{AbstractTransition,Sex,DataContext}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
 data_tempcorr(x::AtTemperature, tr, par, tc) = tempcorr(tr, par, x.t)
@@ -75,6 +79,8 @@ function predict_variate(u::AtTemperature, e::AbstractEstimator, o::DEBAnimal, p
     TC_data = tempcorr(temperatureresponse(o), pars, u.t)
     predict_variate(u.val, e, o, pars, transition_state, TC_data)
 end
+predict_variate(u::WithShapeCoefficient, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(u.val, e, o, merge(pars, (; del_M=resolve(u.del_M, pars))), transition_state, TC)
 # Transitions depend on food level, so they are recomputed at the data set `f`
 function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     pars_f = merge(pars, (; f=resolve(u.f, pars)))
