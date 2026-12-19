@@ -3,25 +3,27 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     transitions = compute_transition_state(e, model, par)
     tr = model.temperatureresponse
     tc = tempcorr(tr, par, temperature)
+    # Parameters and transitions for the conditions of each data point
+    at(x) = conditions(x, e, model, par, transitions)
 
     predictions = EstimationFields(
-        timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, tr, par, transitions, data.timesincefertilisation, tc, development_delay(model, par)),
-        timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, tr, par, transitions, data.timesincebirth, tc, zero(tc / par.k_M)),
-        length = isnothing(data.length) ? nothing : map(x -> transitions[x].derived.L / par.del_M, data.length),
-        wetweight = isnothing(data.wetweight) ? nothing : map(x -> predict_wetweight(x, model, par, transitions), data.wetweight),
+        timesincefertilisation = isnothing(data.timesincefertilisation) ? nothing : _temp_correct_predictions(x -> x.derived.a, at, tr, par, data.timesincefertilisation, tc, development_delay(model, par)),
+        timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, at, tr, par, data.timesincebirth, tc, zero(tc / par.k_M)),
+        length = isnothing(data.length) ? nothing : map(data.length) do x
+            par_x, trans_x = at(x)
+            trans_x[x].derived.L / par_x.del_M
+        end,
+        wetweight = isnothing(data.wetweight) ? nothing : map(data.wetweight) do x
+            par_x, trans_x = at(x)
+            predict_wetweight(x, model, par_x, trans_x)
+        end,
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         # Only calculate reproduction when needed
         reproduction = if isnothing(data.reproduction)
             nothing
         else
-            R = compute_reproduction_rate(e, model, par, transitions)
-            r_at_t = Flatten.flatten(data.reproduction, AtTemperature)
-            RT = if isempty(r_at_t)
-                R * tc
-            else
-                tc_R = tempcorr(tr, par, only(r_at_t).t)
-                R * tc_R
-            end
+            par_r, trans_r = at(data.reproduction)
+            compute_reproduction_rate(e, model, par_r, trans_r) * data_tempcorr(data.reproduction, tr, par, tc)
         end,
         variate = if isnothing(data.variate)
             nothing
@@ -38,15 +40,31 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
 end
 
 # `offset` is added after temperature correction, e.g. the development delay
-function _temp_correct_predictions(fieldgetter::Function, tr, par::NamedTuple, ls::Transitions, pred, tc::Number, offset)
+function _temp_correct_predictions(fieldgetter::Function, at, tr, par::NamedTuple, pred, tc::Number, offset)
     map(pred) do p
-        if p isa AbstractTransition{<:AtTemperature}
-            rebuild(p, offset + fieldgetter(ls[p]) / tempcorr(tr, par, p.val.t))
-        else
-            rebuild(p, offset + fieldgetter(ls[p]) / tc)
-        end
+        _, trans_p = at(p)
+        rebuild(p, offset + fieldgetter(trans_p[p]) / data_tempcorr(p, tr, par, tc))
     end
 end
+
+"""
+    conditions(x, e, model, par, transitions)
+
+Parameters and transitions for the experimental conditions of data point `x`.
+Transitions are recomputed when `x` is at a different food level.
+"""
+conditions(x, e, model, par, transitions) = (par, transitions)
+conditions(x::Union{AbstractTransition,Sex,DataContext}, e, model, par, transitions) =
+    conditions(x.val, e, model, par, transitions)
+function conditions(x::AtFood, e, model, par, transitions)
+    par_f = merge(par, (; f=resolve(x.f, par)))
+    return par_f, compute_transition_state(e, model, par_f)
+end
+
+# Temperature correction for data point `x`, or the default `tc`
+data_tempcorr(x, tr, par, tc) = tc
+data_tempcorr(x::Union{AbstractTransition,Sex,DataContext}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
+data_tempcorr(x::AtTemperature, tr, par, tc) = tempcorr(tr, par, x.t)
 
 function predict_variate(us::Tuple, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     map(us) do u
