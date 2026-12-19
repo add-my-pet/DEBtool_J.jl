@@ -11,7 +11,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, at, tr, par, data.timesincebirth, tc, zero(tc / par.k_M)),
         length = isnothing(data.length) ? nothing : map(data.length) do x
             par_x, trans_x = at(x)
-            trans_x[x].derived.L / par_x.del_M
+            predict_length(x, model, par_x, trans_x)
         end,
         wetweight = isnothing(data.wetweight) ? nothing : map(data.wetweight) do x
             par_x, trans_x = at(x)
@@ -200,6 +200,11 @@ function predict_wetweight(::Fertilization, o::DEBAnimal, par, transitions)
 end
 # Reserve dry mass as a volume at the reserve density d_E, at the wet weight density
 initial_wet_weight(UE0, par) = WET_WEIGHT_DENSITY * UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
+
+predict_length(x, o::DEBAnimal, par, transitions) = transitions[x].derived.L / par.del_M
+# Egg size from its volume, the reserve dry mass at the reserve density d_E
+predict_length(x::Fertilization, o::DEBAnimal, par, transitions) =
+    cbrt(predict_wetweight(x, o, par, transitions) / WET_WEIGHT_DENSITY) / par.del_M
 
 # Length-weight relationship, with reserve at density f
 function predict_variate(dependent::WetWeight, independent::Length, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
