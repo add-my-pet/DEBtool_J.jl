@@ -27,7 +27,7 @@ export Fertilisation, Birth, Weaning, Puberty, Settlement, Maturity, Ultimate, M
 export Embryo, Foetus, Baby, Juvenile, Metamorphosis, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
-export AtTemperature, Weighted
+export AtTemperature, AtFood, ParameterRef, Weighted
 export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction

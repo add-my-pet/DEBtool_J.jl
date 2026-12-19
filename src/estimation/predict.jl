@@ -55,6 +55,12 @@ function predict_variate(u::AtTemperature, e::AbstractEstimator, o::DEBAnimal, p
     TC_data = tempcorr(temperatureresponse(o), pars, u.t)
     predict_variate(u.val, e, o, pars, transition_state, TC_data)
 end
+# Transitions depend on food level, so they are recomputed at the data set `f`
+function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    pars_f = merge(pars, (; f=resolve(u.f, pars)))
+    transition_state_f = compute_transition_state(e, o, pars_f)
+    predict_variate(u.val, e, o, pars_f, transition_state_f, TC)
+end
 predict_variate(u::Univariate, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(u.dependent, u.independent, e, o, pars, transition_state, TC)
 function predict_variate(u::Multivariate, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)

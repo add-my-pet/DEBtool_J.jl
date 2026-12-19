@@ -35,7 +35,7 @@ _innermost(d) = d
 _defaultweight(d::Data) = _defaultweight(d.val)
 _defaultweight(d::Univariate) = _defaultweight(d.dependent)
 _defaultweight(d::Multivariate) = map(_defaultweight, d.dependents)
-_defaultweight(d::AtTemperature) = _defaultweight(d.val)
+_defaultweight(d::ExperimentalCondition) = _defaultweight(d.val)
 _defaultweight(d::AbstractLifeStage) = _defaultweight(d.val)
 _defaultweight(d::AbstractTransition) = _defaultweight(d.val)
 

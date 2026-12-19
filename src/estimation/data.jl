@@ -236,6 +236,27 @@ end
 
 abstract type DataContext{X,V} <: Data end
 """
+    ExperimentalCondition{X,V} <: DataContext{X,V}
+
+Abstract supertype for conditions of an observation that differ
+from the defaults, such as temperature or food level.
+"""
+abstract type ExperimentalCondition{X,V} <: DataContext{X,V} end
+
+"""
+    ParameterRef{K}
+    ParameterRef(name::Symbol)
+
+A reference to the parameter `name`, resolved from the parameters
+when predicting. Used e.g. for food levels estimated per data set.
+"""
+struct ParameterRef{K} end
+ParameterRef(name::Symbol) = ParameterRef{name}()
+
+resolve(x, pars) = x
+resolve(::ParameterRef{K}, pars) where K = getproperty(pars, K)
+
+"""
     AtTemperature(temperature, val)
 
 A wrapper type to specify that observed data was at a different 
@@ -247,12 +268,32 @@ temperature to the default for the observations.
 AtTemperature(22.0u"°C", Birth(2.0u"cm"))
 ```
 """
-struct AtTemperature{T<:Number,V} <: DataContext{T,V}
+struct AtTemperature{T<:Number,V} <: ExperimentalCondition{T,V}
     t::T
     val::V
 end
 AtTemperature(t::Number) = AtTemperature(t, nothing)
 rebuild(at::AtTemperature, val) = AtTemperature(at.t, val)
+
+"""
+    AtFood(f, val)
+
+A wrapper type to specify that observed data was at scaled functional
+response `f`, rather than the default `f` parameter. `f` can be a number
+or a [`ParameterRef`](@ref) to a parameter estimated for this data set.
+
+# Example
+
+```julia
+AtFood(ParameterRef(:f_tL), Univariate(Time(u"d"), Length(u"cm"), data))
+```
+"""
+struct AtFood{F,V} <: ExperimentalCondition{F,V}
+    f::F
+    val::V
+end
+AtFood(f) = AtFood(f, nothing)
+rebuild(at::AtFood, val) = AtFood(at.f, val)
 
 """
     Weighted(weight, val)
