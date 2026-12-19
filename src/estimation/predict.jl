@@ -17,6 +17,10 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
             par_x, trans_x = at(x)
             predict_wetweight(x, model, par_x, trans_x)
         end,
+        dryweight = isnothing(data.dryweight) ? nothing : map(data.dryweight) do x
+            par_x, trans_x = at(x)
+            predict_dryweight(x, model, par_x, trans_x)
+        end,
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         duration = isnothing(data.duration) ? nothing : map(data.duration) do x
             par_x, trans_x = at(x)
@@ -131,13 +135,27 @@ end
 # Wet weight is volume times an implicit density of 1 g/cm^3, as in AmP
 const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
 
-function predict_variate(dependent::OxygenConsumption, independent::WetWeight, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
-    (; f, ω, L_m) = pars
+# Structural length from a physical length or wet weight
+structural_length(::Length, Lw, pars) = Lw * pars.del_M
+structural_length(::WetWeight, Ww, pars) = cbrt(Ww / WET_WEIGHT_DENSITY / (1 + pars.f * pars.ω))
+
+function predict_variate(dependent::OxygenConsumption, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
-    map(independent.val) do Ww
-        L = cbrt(Ww / WET_WEIGHT_DENSITY / (1 + f * ω)) # cm, structural length
-        powers = scaled_powers_at_length(o, pars, trans, L / L_m)
+    map(independent.val) do x
+        L = structural_length(independent, x, pars)
+        powers = scaled_powers_at_length(o, pars, trans, L / pars.L_m)
         oxygen_consumption(powers, pars, TC)
+    end
+end
+# Reproduction rate at a body size, zero before the stage reproduces
+function predict_variate(dependent::ReproductionRate, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    (; κ_R, L_m) = pars
+    trans = transition_state[Female()]
+    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), pars, trans[Birth()].state.l)
+    map(independent.val) do x
+        L = structural_length(independent, x, pars)
+        powers = scaled_powers_at_length(o, pars, trans, L / L_m)
+        TC * κ_R * powers.buffer * L_m^2 / UE0
     end
 end
 function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -176,3 +194,41 @@ function predict_variate(dependent::GonadoSomaticIndex, independent::Time, e::Ab
     body = state.l^3 * (scaled_reserve_density(state, g) + κ * g * y_V_E)
     return map(t -> TC * t * k_M * g * powers.reproduction / body, independent.val)
 end
+
+# Dry weight is wet weight volume at the structure density d_V, as in AmP
+predict_variate(dependent::DryWeight, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(WetWeight(dependent.val), independent, e, o, pars, transition_state, TC) .* pars.d_V
+predict_dryweight(x, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * par.d_V
+# The egg is all reserve, so its dry weight is the reserve dry mass
+predict_dryweight(x::Fertilisation, o::DEBAnimal, par, transitions) = predict_wetweight(x, o, par, transitions) * par.d_E
+
+# Cumulative reproduction over time since birth, at temperature correction TC
+function predict_variate(dependent::CumulativeReproduction, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    trans = transition_state[Female()]
+    τ_b = trans[Birth()].τ
+    return map(t -> cumulative_reproduction(o, pars, trans, τ_b + t * TC * pars.k_M), independent.val)
+end
+# Cumulative reproduction at a transition, e.g. lifetime reproduction at Ultimate
+function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+    trans = transition_state[Female()]
+    return cumulative_reproduction(o, pars, trans, trans[u].τ)
+end
+
+# Growth since any transition, from the stage ODEs at constant food and temperature
+function predict_variate(dependent::Union{Length,WetWeight}, independent::TimeSince{X}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) where X
+    trans = transition_state[Female()]
+    τ_X = scaled_age_at(X, trans)
+    # Age includes the delay before development starts
+    delay = X <: Fertilisation ? development_delay(o, pars) : zero(oneunit(eltype(independent.val)))
+    return map(independent.val) do t
+        condition = TimeThreshold(τ_X + (t - delay) * TC * pars.k_M)
+        at_scaled_state((stage, state) -> observed(dependent, state, pars), o, pars, trans, condition)
+    end
+end
+scaled_age_at(::Type{<:Fertilisation}, trans) = 0.0
+scaled_age_at(::Type{X}, trans) where X = trans[X()].τ
+
+# Physical observations of a scaled state
+observed(::Length, state, pars) = state.l * pars.L_m / pars.del_M
+observed(::WetWeight, state, pars) =
+    wet_weight(state.l * pars.L_m, scaled_reserve_density(state, pars.g), pars.ω)

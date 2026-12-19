@@ -137,6 +137,20 @@ struct Time{T} <: Data
     val::T
 end
 """
+    TimeSince{X} <: Data
+
+    TimeSince{X}(data)
+
+Wrapper for time data since transition `X`, e.g. `TimeSince{Settlement}`
+or `TimeSince{Fertilisation}` for age. Usually the `independent` argument
+to `Univariate` or `Multivariate` datasets. Plain `Time` is time since `Birth`.
+"""
+struct TimeSince{X,T} <: Data
+    val::T
+end
+TimeSince{X}(val::T) where {X,T} = TimeSince{X,T}(val)
+ConstructionBase.constructorof(::Type{<:TimeSince{X}}) where {X} = TimeSince{X}
+"""
     DryWeight <: Data
 
     DryWeight(data)
@@ -181,6 +195,33 @@ Usually the `dependent` of a `Univariate` with the accumulation `Time` independe
 e.g. `Univariate(Time(365.0u"d"), GonadoSomaticIndex(0.08))`.
 """
 struct GonadoSomaticIndex{T} <: Data
+    val::T
+end
+"""
+    ReproductionRate <: Data
+
+    ReproductionRate(data)
+
+Wrapper for reproduction rate data, e.g. in offspring per year.
+
+Usually the `dependent` of a `Univariate` with `Length` or `WetWeight` independent,
+e.g. fecundity at length `Univariate(Length(u"cm"), ReproductionRate(u"yr^-1"), data)`.
+"""
+struct ReproductionRate{T} <: Data
+    val::T
+end
+"""
+    CumulativeReproduction <: Data
+
+    CumulativeReproduction(data)
+
+Wrapper for cumulative reproduction data, the number of offspring since birth.
+
+The `dependent` of a `Univariate` with `Time` since birth independent,
+or wrapped in a transition for the number at that transition, e.g.
+lifetime reproduction `Ultimate(CumulativeReproduction(1200.0))`.
+"""
+struct CumulativeReproduction{T} <: Data
     val::T
 end
 """

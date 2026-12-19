@@ -5,7 +5,7 @@ Energy fluxes (powers) of an organism in scaled `state` during `stage`,
 in units of `{p_Am} L_m^2`, as MATLAB `scaled_power`.
 
 Returns a `NamedTuple` with fields `assimilation`, `mobilisation`, `somatic`,
-`maturity`, `growth`, `reproduction` and `dissipation`.
+`maturity`, `growth`, `reproduction`, `dissipation` and `buffer`, the flux into the reproduction buffer.
 Here `reproduction` is maturation in stages that are still maturing.
 """
 function scaled_powers(stage::AbstractLifeStage, state, par)
@@ -22,39 +22,53 @@ function scaled_powers(stage::AbstractLifeStage, state, par)
     reproduction = max(zero(maturity), (1 - κ) * mobilisation - maturity)
     # Only reproduction fixed in eggs is not dissipated
     dissipation = somatic + maturity + (1 - to_reproduction(stage, κ_R)) * reproduction
-    return (; assimilation, mobilisation, somatic, maturity, growth, reproduction, dissipation)
+    # Flux into the reproduction buffer, zero while maturing
+    buffer = to_reproduction(stage, reproduction)
+    return (; assimilation, mobilisation, somatic, maturity, growth, reproduction, dissipation, buffer)
 end
+
+"""
+    at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
+
+Apply `f(stage, state)` to the scaled state where `condition` is first reached,
+e.g. a `LengthThreshold` or `TimeThreshold`, in the stage that contains it.
+The state is found by solving the stage ODE from its start until `condition`.
+`transitions` must be for a single sex. Returns NaN if `condition` is never reached.
+"""
+function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
+    lc = lifecycle(o)
+    stages = map(first, values(lc))
+    init = Fertilisation((; state=init_scaled_state(first_stage(lc), pars), τ=0.0))
+    return _at_scaled_state(f, o, pars, condition, init, stages, values(transitions))
+end
+function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
+    stage, transition = first(stages), first(trans)
+    if reached(condition, transition.val) || length(stages) == 1
+        # Egg embryos are solved in closed form, without an ODE state
+        isnothing(previous.val.state) && return _nan(f(stage, transition.val.state))
+        start = scaled_stage_entry(stage, previous.val.state, pars)
+        event = CallbackReconstructor(start) do u, t, i
+            distance(condition, u, t)
+        end
+        state, _ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!))
+        return f(stage, state)
+    else
+        return _at_scaled_state(f, o, pars, condition, transition, Base.tail(stages), Base.tail(trans))
+    end
+end
+# Whether a transition is at or beyond the condition
+reached(c::LengthThreshold, transition) = c.val <= transition.state.l
+reached(c::TimeThreshold, transition) = c.val <= transition.τ
+_nan(x::Number) = x * NaN
+_nan(x::NamedTuple) = map(_nan, x)
 
 """
     scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l)
 
 Scaled powers at scaled structural length `l`, for the stage that contains it.
-The state is found by solving the stage ODE from its start until it reaches `l`.
-`transitions` must be for a single sex. Returns NaN powers if `l` is never reached.
 """
-function scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l)
-    lc = lifecycle(o)
-    stages = map(first, values(lc))
-    init = Fertilisation((; state=init_scaled_state(first_stage(lc), pars), τ=0.0))
-    return _powers_at_length(o, pars, l, init, stages, values(transitions))
-end
-function _powers_at_length(o, pars, l, previous, stages::Tuple, trans::Tuple)
-    stage, transition = first(stages), first(trans)
-    if l <= transition.val.state.l || length(stages) == 1
-        # Egg embryos are solved in closed form, without an ODE state
-        isnothing(previous.val.state) && return _nan_powers(stage, transition.val.state, pars)
-        start = scaled_stage_entry(stage, previous.val.state, pars)
-        condition = LengthThreshold(l)
-        event = CallbackReconstructor(start) do u, t, i
-            distance(condition, u, t)
-        end
-        state, _ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!))
-        return scaled_powers(stage, state, pars)
-    else
-        return _powers_at_length(o, pars, l, transition, Base.tail(stages), Base.tail(trans))
-    end
-end
-_nan_powers(stage, state, pars) = map(x -> x * NaN, scaled_powers(stage, state, pars))
+scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l) =
+    at_scaled_state((stage, state) -> scaled_powers(stage, state, pars), o, pars, transitions, LengthThreshold(l))
 
 # Molar volume of gas at 20 °C and 1 bar, as used in AmP
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"

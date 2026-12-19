@@ -44,3 +44,16 @@ including any development delay.
 """
 gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC) =
     development_delay(model, pars) + τ_b / pars.k_M / TC  # d, gestation time at f and T
+
+"""
+    cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
+
+Number of offspring produced up to scaled age `τ`, from the reproduction
+buffer `v_R` (scaled like maturity) accumulated by the stage ODE.
+"""
+function cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
+    (; κ_R, maturity_scale, p_Am) = pars
+    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), pars, transitions[Birth()].state.l)
+    v_R = at_scaled_state((stage, state) -> state.v_R, o, pars, transitions, TimeThreshold(τ))
+    return κ_R * v_R / (maturity_scale * p_Am * UE0)
+end
