@@ -93,8 +93,11 @@ function ode_transition_state(
         abstol=1e-9, reltol=1e-9,
         callback,
     )
-    state = to_obj(state_reconstructor, sol[1])
-    τ = sol.t[1]
+    # An unreachable transition never triggers the callback, so nothing is saved.
+    # NaN propagates to later transitions and predictions, which `predict` reports as failed.
+    reached = !isempty(sol.t)
+    state = to_obj(state_reconstructor, reached ? sol[1] : problem.u0 .* NaN)
+    τ = reached ? sol.t[1] : NaN
     derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
     return rebuild(at, (; state, τ, derived))
 end

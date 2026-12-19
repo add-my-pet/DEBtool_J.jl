@@ -32,7 +32,8 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         end
     )
 
-    info = true
+    # Unreachable transitions give NaN predictions
+    info = all(isfinite, Flatten.flatten(predictions, Number))
     return (; predictions, info)
 end
 
