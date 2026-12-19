@@ -65,6 +65,11 @@ end
 compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
     Male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
 
+# The state of a transition that is never reached
+_nan_state(st::NamedTuple) = map(_nan_state, st)
+_nan_state(x::Number) = x * NaN
+_nan_state(x) = x
+
 rescale_to_male(t::AbstractTransition, s) =
     rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))
 _rescale_state(::Nothing, s) = nothing
@@ -83,6 +88,11 @@ function ode_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     state = scaled_stage_entry(stage, previous.val.state, pars)
+    # A stage after an unreachable transition is never reached
+    if isnan(previous.val.τ)
+        τ = previous.val.τ
+        return rebuild(at, (; state=_nan_state(state), τ, derived=metrics(state.l * NaN, τ, τ, pars)))
+    end
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
     state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
     derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
@@ -91,23 +101,41 @@ end
 
 # Solve the scaled ODE of `stage` from `state` at scaled time `τ_start`,
 # until `callback` terminates it. Returns the final state and scaled time.
-function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback)
+#
+# At constant food a stage that stops changing is at equilibrium, and never ends.
+# Then the state stays the same from then on: `at_equilibrium(state, τ)` gives the
+# result, by default NaN for an end that is never reached.
+function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback;
+    at_equilibrium=(state, τ) -> (_nan_state(state), oftype(τ, NaN)),
+)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
     problem = ODEProblem(state_reconstructor, (τ_start, 1e20), rebuild(stage, mbe))
+    equilibrium = Ref{Any}(nothing)
+    steady = DiscreteCallback((u, t, integrator) -> _steady(u, SciMLBase.get_du(integrator)), integrator -> begin
+        equilibrium[] = (integrator.u, integrator.t)
+        terminate!(integrator)
+    end; save_positions=(false, false))
     sol = solve(problem, Tsit5();
         save_everystep=false, save_start=false, save_end=false,
         abstol=1e-9, reltol=1e-9,
-        callback,
+        callback=CallbackSet(callback, steady),
     )
-    # An unreachable end never triggers the callback, so nothing is saved.
-    # NaN propagates to later transitions and predictions, which `predict` reports as failed.
-    reached = !isempty(sol.t)
-    state = to_obj(state_reconstructor, reached ? sol[1] : problem.u0 .* NaN)
-    τ = reached ? sol.t[1] : NaN
-    return state, τ
+    if !isempty(sol.t)
+        return to_obj(state_reconstructor, sol[1]), sol.t[1]
+    elseif !isnothing(equilibrium[])
+        u, τ = equilibrium[]
+        return at_equilibrium(to_obj(state_reconstructor, u), τ)
+    else
+        # An unreachable end never triggers the callback, so nothing is saved.
+        # NaN propagates to later transitions and predictions, which `predict` reports as failed.
+        return to_obj(state_reconstructor, problem.u0 .* NaN), NaN
+    end
 end
+
+# Relative rates of change just above the solver tolerance of 1e-9 are numerical noise
+_steady(u, du) = all(i -> abs(du[i]) <= 1e-8 * max(abs(u[i]), 1.0), eachindex(u))
 
 birth_τ(::Birth, trans, τ) = τ
 birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ

@@ -73,7 +73,9 @@ function optimize!(objective, filter, loss, estimator::Estimator{DEBNelderMead},
     fv = zeros(Float64, n_par + 1)
     v_test = zeros(size(v, 1))
     v[:, 1] .= xin
-    f = objective(qvec)[1]
+    f, f_ok = objective(qvec)
+    # Shrinking simplex steps can't recover from a bad starting point
+    f_ok || return (qvec, false, 0, NaN)
     fv[1] = loss(f)
 
     # Following improvement suggested by L.Pfeffer at Stanford 

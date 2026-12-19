@@ -49,14 +49,16 @@ function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans:
     stage, transition = first(stages), first(trans)
     # Nothing after an unreachable transition can be observed
     isnan(previous.val.τ) && return _nan(f(stage, transition.val.state, transition.val.τ))
-    if reached(condition, transition.val) || length(stages) == 1
+    # A stage that never ends contains everything after its start
+    if reached(condition, transition.val) || isnan(transition.val.τ) || length(stages) == 1
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         start = scaled_stage_entry(stage, previous.val.state, pars)
         event = CallbackReconstructor(start) do u, t, i
             distance(condition, u, t)
         end
-        state, τ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!))
+        state, τ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!);
+            at_equilibrium=observed_at_equilibrium(condition))
         return f(stage, state, τ)
     else
         return _at_scaled_state(f, o, pars, condition, transition, Base.tail(stages), Base.tail(trans))
@@ -65,6 +67,9 @@ end
 # Whether a transition is at or beyond the condition
 reached(c::LengthThreshold, transition) = c.val <= transition.state.l
 reached(c::TimeThreshold, transition) = c.val <= transition.τ
+# The state at equilibrium stays until any later time, but no other condition is reached
+observed_at_equilibrium(c::TimeThreshold) = (state, τ) -> (state, c.val)
+observed_at_equilibrium(c) = (state, τ) -> (_nan_state(state), oftype(τ, NaN))
 _nan(x::Number) = x * NaN
 _nan(x::NamedTuple) = map(_nan, x)
 

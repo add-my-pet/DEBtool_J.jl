@@ -30,7 +30,7 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
     p.f > 1 && return false, KappaGreaterThan1 # This seems wrong
     count(x -> x >= oneunit(x), larger_than_one_pars) > 0 && return false, KappaGreaterThan1
     c.κ_G >= 1 && return false, GrowthEfficiencyGreaterThan1
-    c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2 && return false, CantReachPuberty
+    _puberty_unreachable(model.lifecycle, c, p) && return false, CantReachPuberty
 
     # TODO do this check elsewhere its expensive
     # if !reach_birth(c.g, c.k, c.v_Hb, p.f) # constraint required for reaching birth
@@ -39,6 +39,17 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
     # end
 
     return true, Pass
+end
+
+# Maturity at ultimate length f (f - l_T) can't exceed puberty. Acceleration
+# before puberty raises ultimate length by s_M, which is only known after solving
+# the stages, so then predictions give NaN for unreachable puberty instead.
+function _puberty_unreachable(lc, c, p)
+    stages = map(first, values(lc))
+    i = findfirst(t -> _female_transition(t) isa Puberty, map(last, values(lc)))
+    isnothing(i) && return false
+    any(s -> morph(s) isa Union{Accelerated,V1Morph}, stages[1:i]) && return false
+    return c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2
 end
 
 """
