@@ -75,7 +75,7 @@ function optimize!(objective, filter, loss, estimator::Estimator{DEBNelderMead},
     v[:, 1] .= xin
     f, f_ok = objective(qvec)
     # Shrinking simplex steps can't recover from a bad starting point
-    f_ok || return (qvec, false, 0, NaN)
+    f_ok || throw(ArgumentError("Predictions at the starting parameters are not finite"))
     fv[1] = loss(f)
 
     # Following improvement suggested by L.Pfeffer at Stanford 
