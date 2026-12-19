@@ -93,9 +93,17 @@ function mineral_fluxes(powers, par, TC)
 end
 
 """
-    oxygen_consumption(powers, par, TC)
+    oxygen_consumption(powers, par, TC, [units])
 
-Volume of O2 consumed per time from scaled `powers`, at temperature correction `TC`.
+O2 consumed per time from scaled `powers`, at temperature correction `TC`.
+Returned in `units`, as a volume of gas or an amount of O2, or ml/h by default.
 """
-oxygen_consumption(powers, par, TC) =
-    uconvert(u"ml/hr", -mineral_fluxes(powers, par, TC)[3] * MOLAR_GAS_VOLUME)
+oxygen_consumption(powers, par, TC, units=u"ml/hr") =
+    _oxygen_units(-mineral_fluxes(powers, par, TC)[3], units)
+# Volumes of gas are converted from moles at the molar gas volume
+function _oxygen_units(J_O, x)
+    units = x isa Unitful.Units ? x : Unitful.unit(x)
+    return dimension(units) == dimension(u"mol/hr") ? uconvert(units, J_O) : uconvert(units, J_O * MOLAR_GAS_VOLUME)
+end
+_oxygen_units(J_O, units::AbstractArray) = _oxygen_units(J_O, first(units))
+_oxygen_units(J_O, ::Nothing) = _oxygen_units(J_O, u"ml/hr")

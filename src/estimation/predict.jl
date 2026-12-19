@@ -153,7 +153,7 @@ function predict_variate(dependent::OxygenConsumption, independent::Union{Length
     map(independent.val) do x
         L = structural_length(independent, x, pars)
         powers = scaled_powers_at_length(o, pars, trans, L / pars.L_m)
-        oxygen_consumption(powers, pars, TC)
+        oxygen_consumption(powers, pars, TC, inner_val(dependent))
     end
 end
 # Reproduction rate at a body size, zero before the stage reproduces
@@ -261,8 +261,8 @@ observed(::WetWeight, state, pars) =
     wet_weight(state.l * pars.L_m, scaled_reserve_density(state, pars.g), pars.ω)
 # Observations that depend on the stage or temperature
 observed(x, stage, state, pars, TC) = observed(x, state, pars)
-observed(::OxygenConsumption, stage, state, pars, TC) =
-    oxygen_consumption(scaled_powers(stage, state, pars), pars, TC)
+observed(x::OxygenConsumption, stage, state, pars, TC) =
+    oxygen_consumption(scaled_powers(stage, state, pars), pars, TC, inner_val(x))
 
 # Periods between transitions measured at a series of temperatures
 function predict_variate(dependent::Period, independent::Temperature, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
