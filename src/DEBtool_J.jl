@@ -75,7 +75,7 @@ include("estimation/solvers.jl")
 include("estimation/weights.jl")
 include("estimation/pseudodata.jl")
 include("estimation/predict.jl")
-include("estimation/feasible.jl")
+include("estimation/reachable.jl")
 
 include("simulation/simulate.jl")
 include("simulation/traits.jl")

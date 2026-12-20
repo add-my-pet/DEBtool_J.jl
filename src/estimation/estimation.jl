@@ -89,7 +89,7 @@ end
 # TODO make context an object...
 estimate(estimator::Estimator, c::NamedTuple) = estimate(estimator, c.organism, c.par, c.data)
 function estimate(estimator::Estimator, model, par, data::EstimationData)
-    check_feasible(estimator, model, stripparams(par), data.data)
+    check_reachable(estimator, model, stripparams(par), data.data)
 
     # Precalculate data means and weights
     meandatavec = map(mean, observed(data.data))
