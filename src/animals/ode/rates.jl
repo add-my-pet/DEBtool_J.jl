@@ -41,6 +41,8 @@ maturity_parameter(::Completion{V1Morph}) = :E_Hj
 maturity_parameter(::Completion{Larva}) = :E_Hj
 maturity_parameter(::Puberty) = :E_Hp
 maturity_parameter(::Emergence) = :E_He
+# Transitions not at a maturity threshold, e.g. Ultimate
+maturity_parameter(::AbstractTransition) = nothing
 maturity_threshold(tr, par) = getproperty(par, maturity_parameter(tr))
 scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par), par)
 
