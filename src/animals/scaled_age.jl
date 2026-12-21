@@ -184,9 +184,8 @@ function scaled_mean_age(at::Ultimate, e::AbstractEstimator, p, lb)
         # @show tm1, hW, tG, tm_tail
         # @assert all(map(isapprox, (tm, hW, tG), (1.056122230056153e+04, 1.749906956796689e-04, 5.410916826054532)))
         tm = _integrate_quad(hW, tG, tm1, tm_tail)
-    else # hG < 0
-        error("This hG < 0 branch has never been used")
-        tm = -1e4 / hG # upper boundary for main integration of S(t)
+    else # hG < 0, negative Gompertz stress
+        tm =-1e4 / hG # upper boundary for main integration of S(t)
         hw = hW * sqrt(-3 / tG) # scaled hW
         tm_tail = sqrt(pi) * erfc(tm * hw) / 2 / hw 
         tm = _integrate_quad(hW, tG, tm, tm_tail)
@@ -202,13 +201,16 @@ const QUAD_RANGE = 1 ./ (4:500)
 # integrate_tm_s is the most deeply nested function call
 # TODO explain what 0 is
 # atol 1e-6 is just to match matlab
-# Survival falls off as exp(-t^3), so breakpoints at t = 1 and 4 keep the
-# quadrature nodes where survival is non-zero, over a much longer upper bound
+# With positive Gompertz stress survival falls off as exp(-t^3), so breakpoints at t = 1 and 4
+# keep the quadrature nodes where survival is non-zero, over a much longer upper bound.
+# With negative stress survival falls off slowly, and those breakpoints make the integral 0.2% low.
 function _integrate_quad(hW, tG, tm, tm_tail)
     upper = tm * hW
     S(t) = fnget_tm_s(QUAD_RANGE, t, tG)
-    return quadgk(S, 0, min(1.0, upper), min(4.0, upper), upper; atol=1e-6)[1] / hW + tm_tail
+    return quadgk(S, _survival_breakpoints(tG, upper)...; atol=1e-6)[1] / hW + tm_tail
 end
+
+_survival_breakpoints(tG, upper) = tG > 0 ? (0.0, min(1.0, upper), min(4.0, upper), upper) : (0.0, upper / 3, 2upper / 3, upper)
 
 # called by get_tm_s for life span at short growth periods
 # integrate ageing surv prob over scaled age

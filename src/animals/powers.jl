@@ -83,6 +83,7 @@ scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l) =
 
 # Molar volume of gas at 20 °C and 1 bar, as used in AmP
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"
+const O2_MOLAR_MASS = 31.998u"g/mol"
 
 """
     mineral_fluxes(powers, par, TC)
@@ -103,14 +104,15 @@ end
     oxygen_consumption(powers, par, TC, [units])
 
 O2 consumed per time from scaled `powers`, at temperature correction `TC`.
-Returned in `units`, as a volume of gas or an amount of O2, or ml/h by default.
+Returned in `units`, as a volume of gas, an amount or a mass of O2, or ml/h by default.
 """
 oxygen_consumption(powers, par, TC, units=u"ml/hr") =
     _oxygen_units(-mineral_fluxes(powers, par, TC)[3], units)
-# Volumes of gas are converted from moles at the molar gas volume
-function _oxygen_units(J_O, x)
-    units = x isa Unitful.Units ? x : Unitful.unit(x)
-    return dimension(units) == dimension(u"mol/hr") ? uconvert(units, J_O) : uconvert(units, J_O * MOLAR_GAS_VOLUME)
-end
+_oxygen_units(J_O, x::Unitful.Quantity) = _oxygen_units(J_O, Unitful.unit(x))
 _oxygen_units(J_O, units::AbstractArray) = _oxygen_units(J_O, first(units))
 _oxygen_units(J_O, ::Nothing) = _oxygen_units(J_O, u"ml/hr")
+_oxygen_units(J_O, units::Unitful.Units) = _oxygen_units(dimension(units), J_O, units)
+_oxygen_units(::typeof(dimension(u"mol/hr")), J_O, units) = uconvert(units, J_O)
+_oxygen_units(::typeof(dimension(u"g/hr")), J_O, units) = uconvert(units, J_O * O2_MOLAR_MASS)
+# Volumes of gas are converted from moles at the molar gas volume
+_oxygen_units(dimension, J_O, units) = uconvert(units, J_O * MOLAR_GAS_VOLUME)
