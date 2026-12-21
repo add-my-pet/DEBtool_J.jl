@@ -62,6 +62,13 @@ function compute_transition_state(stage::AbstractLifeStage, sex::Male, e::Abstra
     male_state = rescale_to_male(state, pars.z / male_pars.z)
     Male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
 end
+# A male from a shared birth starts at the rescaled female state, with reserve density
+# f z / z_m rather than f, so puberty has no closed form
+function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<:Puberty}, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Birth)
+    male_pars = merge(pars, pars.male)
+    male_state = rescale_to_male(state, pars.z / male_pars.z)
+    Male(ode_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
+end
 compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
     Male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
 
@@ -232,7 +239,6 @@ function compute_transition_state(
     (; l_T, g, f) = pars
     v_Hp = scaled_maturity_threshold(at, pars)
     s = previous.val.state
-    scaled_reserve_density(s, g) ≈ f || return ode_transition_state(stage, at, e, o, pars, trans, previous)
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
     l, info = compute_length(at, pars, s.l)
