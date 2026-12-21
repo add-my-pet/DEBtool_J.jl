@@ -95,7 +95,7 @@ function ode_transition_state(
     end
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
     state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
-    derived = metrics(state.l, τ, birth_τ(at, trans, τ), pars)
+    derived = merge(metrics(state.l, τ, birth_τ(at, trans, τ), pars), (; Ww=wet_weight(stage, state, pars)))
     return rebuild(at, (; state, τ, derived))
 end
 
@@ -287,6 +287,24 @@ end
 const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
 # Wet weight of structure with reserve at scaled density f
 wet_weight(L, f, ω) = WET_WEIGHT_DENSITY * L^3 * (oneunit(f) + f * ω)
+
+"""
+    wet_weight(stage, state, pars)
+
+Wet weight of structure, reserve and the reproduction buffer that `stage` keeps,
+from a scaled ODE `state`.
+"""
+function wet_weight(stage::AbstractLifeStage, state, pars)
+    (; g, κ, E_m, L_m, w_E, mu_E, d_E, ω) = pars
+    body = wet_weight(state.l * L_m, scaled_reserve_density(state, g), ω)
+    # Buffer energy, as the scaled buffer v_R is scaled as maturity
+    E_R = kept_buffer(allocation(stage), state.v_R) * (1 - κ) * g * E_m * L_m^3
+    return body + WET_WEIGHT_DENSITY * E_R * w_E / mu_E / d_E
+end
+# Stages that reproduce without a threshold release their buffer as eggs,
+# other stages keep it, e.g. a larva until pupation and the pupa it becomes
+kept_buffer(::Reproducing{Nothing}, v_R) = zero(v_R)
+kept_buffer(::AbstractAllocation, v_R) = v_R
 
 
 # TODO this is all kind of pointless, why not just one ODE

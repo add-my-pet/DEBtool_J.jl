@@ -212,17 +212,20 @@ _male_parameters(c, par, ::Any, rest...) = _male_parameters(c, par, rest...)
 
 function male_parameters(c::AbstractConvention, par)
     (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V) = par
-    # Males mature at the female threshold unless they have their own
-    E_Hpm = get(par, :E_Hpm, par.E_Hp)
     p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
     E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
     g = E_G / (κ * E_m)              # -, energy investment ratio
     m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
     ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
     L_m = v / k_M / g                # cm, max struct length
-    male = (; z=z_m, p_Am, E_m, g, m_Em, ω, L_m, E_Hp=E_Hpm)
+    male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), male_thresholds(par))
     return merge(male, male_maturity_scale(c, male, par))
 end
+
+# Males mature at the female thresholds unless they have their own, e.g. `E_Hpm` for `E_Hp`
+const MATURITY_THRESHOLDS = (:E_Hh, :E_Hb, :E_Hs, :E_Hx, :E_Hj, :E_Hp, :E_He)
+male_thresholds(par) = merge(map(k -> _male_threshold(par, k, Symbol(k, :m)), MATURITY_THRESHOLDS)...)
+_male_threshold(par, k, km) = haskey(par, km) ? NamedTuple{(k,)}((getproperty(par, km),)) : (;)
 male_maturity_scale(::Consistent, male, par) =
     (; maturity_scale=male.g^2 * par.k_M^3 / ((1 - par.κ) * male.p_Am * par.v^2))
 male_maturity_scale(::MatlabCompatible, male, par) = (;)

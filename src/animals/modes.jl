@@ -172,7 +172,8 @@ hax_animal(;
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
-# The larva reproduces from birth, with `N` instars
+# The larva reproduces from birth, with `N` instars, by default one that later moults may split
+hex_animal(; kw...) = hex_animal(Val{1}(); kw...)
 hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
 hex_animal(::Val{N};
     lifecycle=LifeCycle(
