@@ -2,6 +2,8 @@ using Aqua, DEBtool_J, Test
 
 Aqua.test_all(DEBtool_J)
 
+@testset "Reproduction" include("reproduction.jl")
+
 include("species/Emydura_macquarii/estimate.jl")
 include("forcing.jl")
 include("reachable.jl")

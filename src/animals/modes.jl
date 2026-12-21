@@ -62,12 +62,23 @@ Animal object specifies lifestages, temperature response,
 reproduction and other animal traits and structure.
 
 Model behavior follows from the structure of the `lifecycle`.
+
+# Keywords
+
+- `lifecycle`: the life stages and transitions.
+- `temperatureresponse`: an `AbstractTemperatureResponse`, `ArrheniusResponse()` by default.
+- `convention`: `Consistent()` or `MatlabCompatible()`.
+- `developmentdelay`: `DevelopmentDelay()` delays the start of development by `t_0`.
+    `NoDevelopmentDelay()` by default.
+- `reproduction`: how the reproduction buffer becomes offspring, see
+    [`AbstractReproduction`](@ref). `BufferReproduction()` by default.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay,R<:AbstractReproduction} <: AbstractDEBAnimal
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
     convention::C = Consistent()
     developmentdelay::DD = NoDevelopmentDelay()
+    reproduction::R = BufferReproduction()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
@@ -77,7 +88,7 @@ lifecycle(model::DEBAnimal) = model.lifecycle
 convention(model::DEBAnimal) = model.convention
 development_delay(model::DEBAnimal, par) = development_delay(model.developmentdelay, par)
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
-# reproduction(model::DEBAnimal) = model.reproduction
+reproduction(model::DEBAnimal) = model.reproduction
 # chemicalcomposition(model::DEBAnimal) = model.chemicalcomposition
 # structures(model::DEBAnimal) = model.structures
 # reserves(model::DEBAnimal) = model.reserves

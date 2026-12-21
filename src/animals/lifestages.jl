@@ -337,6 +337,16 @@ struct Hatch{T} <: AbstractTransition{T}
     val::T
 end
 """
+    Oviposition <: AbstractTransition
+    Oviposition([val])
+
+Laying of an egg retained by the mother, at maturity level `E_Ho`. See
+[`EggRetention`](@ref).
+"""
+struct Oviposition{T} <: AbstractTransition{T}
+    val::T
+end
+"""
     Weaning <: AbstractTransition
 
 Transition from a `Baby` with direct support by the

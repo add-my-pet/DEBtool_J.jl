@@ -32,6 +32,7 @@ to_reproduction(::Reproducing, flux) = flux
 
 # Maturity thresholds at transitions, unscaled and scaled
 maturity_parameter(::Hatch) = :E_Hh
+maturity_parameter(::Oviposition) = :E_Ho
 maturity_parameter(::Birth) = :E_Hb
 maturity_parameter(::Onset{V1Morph}) = :E_Hs
 maturity_parameter(::Onset{Shrinking}) = :E_Hs
