@@ -528,6 +528,11 @@ _is_transition(x::Dimorphic, t) = _is_transition(x.a, t)
 _is_transition(x::Sex, t) = _is_transition(x.val, t)
 _is_transition(x, t) = x isa basetypeof(t)
 
+# The female transition of a possibly dimorphic transition
+_female(t::Dimorphic) = _female(t.a)
+_female(t::Sex) = t.val
+_female(t::AbstractTransition) = t
+
 function Base.getindex(stages::Union{AbstractLifeSequence,Dimorphic,Sex}, stage)
     out = _get(stages, stage)
     isnothing(out) || return out

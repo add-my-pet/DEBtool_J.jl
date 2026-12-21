@@ -1,5 +1,5 @@
 using DEBtool_J, ModelParameters, Test, Unitful
-using DEBtool_J: predict_variate, all_parameters, compute_transition_state, food_level, ParameterRef
+using DEBtool_J: predict_variate, all_parameters, compute_transition_state, ParameterRef
 isdefined(Main, :load_species) || include(joinpath(dirname(pathof(DEBtool_J)), "../test/test_utils.jl"))
 
 @testset "Food over time" begin
@@ -18,10 +18,7 @@ isdefined(Main, :load_species) || include(joinpath(dirname(pathof(DEBtool_J)), "
     end
 
     @testset "series values are resolved from parameters" begin
-        spec = Dict("series" => Dict("times" => [0, 100], "units" => "d",
-            "parameters" => ["f_0", "f_100"]))
-        series = food_level(spec)
-        @test series.values == [ParameterRef(:f_0), ParameterRef(:f_100)]
+        series = LinearSeries([0.0, 100.0]u"d", [ParameterRef(:f_0), ParameterRef(:f_100)])
         pars_f = merge(pars, (; f_0=0.9, f_100=0.5))
         low = predict_variate(AtFood(series, data), e, organism, pars_f, transitions, TC)
         @test first(low) ≈ first(constant) rtol = 1e-4

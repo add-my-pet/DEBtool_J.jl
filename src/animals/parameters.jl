@@ -47,7 +47,7 @@ end
 _puberty_unreachable(lc, c, p) = _puberty_unreachable(c, p, values(lc)...)
 _puberty_unreachable(c, p) = false # No puberty
 _puberty_unreachable(c, p, (s, t), rest...) =
-    _puberty_unreachable(morph(s), _female_transition(t), c, p, rest...)
+    _puberty_unreachable(morph(s), _female(t), c, p, rest...)
 _puberty_unreachable(::AbstractMorph, t, c, p, rest...) = _puberty_unreachable(c, p, rest...)
 _puberty_unreachable(::AbstractMorph, ::Puberty, c, p, rest...) =
     c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2

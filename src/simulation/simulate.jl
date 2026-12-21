@@ -48,6 +48,3 @@ function _simulate_stages(s, sr, mbe, t, start, trans, sols, (stage, transition)
     return _simulate_stages(s, sr, mbe, last(sol.t), stop, trans, (sols..., sol), rest...)
 end
 
-_female(t::Dimorphic) = _female(t.a)
-_female(t::Sex) = t.val
-_female(t::AbstractTransition) = t
