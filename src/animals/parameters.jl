@@ -55,6 +55,7 @@ The quantities that are computed concern, where relevant:
 - n_O, 4-4 matrix of chemical indices for water-free organics
 - n_M,  4-4 matrix of chemical indices for minerals
 - w_O, w_X, w_V, w_E, w_P: g/mol, mol-weights for (unhydrated)  org. compounds
+- w_M: g/mol, mol-weights of the minerals CO₂, H₂O, O₂ and N-waste
 - M_V: mol/cm^3, [M_V], volume-specific mass of structure
 - y_V_E: mol/mol, yield of structure on reserve
 - y_E_V: mol/mol, yield of reserve on structure
@@ -96,18 +97,19 @@ function compound_parameters(model::DEBAnimal, p::NamedTuple)
         p.n_NX p.n_NV p.n_NE p.n_NP
     ]u"mol" / u"mol" # N/C
 
-    #   C      H      O      N
+    #   CO₂    H₂O    O₂     N-waste
     n_M = @SMatrix[
-        p.n_CC p.n_CH p.n_CO p.n_CN  # CO2
-        p.n_HC p.n_HH p.n_HO p.n_HN  # H2O  
-        p.n_OC p.n_OH p.n_OO p.n_ON  # O2
-        p.n_NC p.n_NH p.n_NO p.n_NN
-    ]u"mol" / u"mol" # NH3
+        p.n_CC p.n_CH p.n_CO p.n_CN  # C
+        p.n_HC p.n_HH p.n_HO p.n_HN  # H
+        p.n_OC p.n_OH p.n_OO p.n_ON  # O
+        p.n_NC p.n_NH p.n_NO p.n_NN  # N
+    ]u"mol" / u"mol"
 
     # -------------------------------------------------------------------------
     # Molecular weights:
-    # TODO why are there numbers here
-    w_O = n_O' * @SVector[12, 1, 16, 14]u"g" / u"mol" # g/mol, mol-weights for (unhydrated)  org. compounds
+    element_masses = element_molar_masses(convention(model))
+    w_O = n_O' * element_masses # g/mol, mol-weights for (unhydrated) org. compounds
+    w_M = n_M' * element_masses # g/mol, mol-weights of CO₂, H₂O, O₂ and N-waste
     w_X = w_O[1]
     w_V = w_O[2]
     w_E = w_O[3]
@@ -167,13 +169,17 @@ function compound_parameters(model::DEBAnimal, p::NamedTuple)
 
     return (;
         p_Am, n_O, n_M,
-        w_X, w_V, w_E, w_P,
+        w_X, w_V, w_E, w_P, w_M,
         M_V, y_V_E, y_E_V, k_M, k, E_m, m_Em, g, L_m, L_T, l_T, ω, J_E_Am,
         J_E_M, J_E_T, j_E_M, j_E_J, κ_G, E_V,
         y_E_X, y_X_E, p_Xm, J_X_Am, y_P_X, y_X_P, y_P_E, eta_XA, eta_PA, eta_VG, eta_O, K,
         maturity_scale, s_s,
     )
 end
+
+# Molar masses of C, H, O and N
+element_molar_masses(::Consistent) = ELEMENT_MOLAR_MASSES
+element_molar_masses(::MatlabCompatible) = ELEMENT_MOLAR_MASSES_INTEGER
 
 # Scaled maturity `v_H` from maturity `E_H`
 scaled_maturity(E_H, par) = E_H * par.maturity_scale
