@@ -8,8 +8,7 @@ A forcing is called with a time since the origin of the data's time variable,
 e.g. time since birth for `Time` data, and returns the value at that time.
 
 To add a new form of forcing, define a subtype and a call method, and optionally
-[`breakpoints`](@ref) where it is not smooth and [`resolve`](@ref) to resolve
-any [`ParameterRef`](@ref) fields:
+[`breakpoints`](@ref) where it is not smooth:
 
 ```julia
 struct Pulse{T,V} <: AbstractForcing
@@ -30,8 +29,6 @@ abstract type AbstractForcing end
 Times where `forcing` is not smooth, to split numerical integrals at.
 """
 breakpoints(::AbstractForcing) = ()
-
-resolve(f::AbstractForcing, pars) = f
 
 """
     LinearSeries(times, values)
@@ -66,7 +63,6 @@ function (s::LinearSeries)(t)
     return values[i] + w * (values[i+1] - values[i])
 end
 breakpoints(s::LinearSeries) = s.times
-resolve(s::LinearSeries, pars) = LinearSeries(s.times, map(v -> resolve(v, pars), s.values))
 
 """
     SinceScaledAge(forcing, τ_0, rate)
@@ -91,13 +87,12 @@ _value_at(f::AbstractForcing, t) = f(t)
 
 A sinusoidal cycle, `mean + amplitude * sin(2π * (t - phase) / period)`.
 
-`phase` can be a [`ParameterRef`](@ref) to a parameter estimated for the data,
-e.g. the time of year at birth.
+`phase` is e.g. the time of year at birth.
 
 # Example
 
 ```julia
-Seasonal(; mean=15.0u"°C", amplitude=8.0u"K", phase=ParameterRef(:t_0))
+Seasonal(; mean=15.0u"°C", amplitude=8.0u"K", phase=120.0u"d")
 ```
 """
 struct Seasonal{M,A,P,L} <: AbstractForcing
@@ -112,7 +107,6 @@ _absolute(x::Quantity{<:Any,Unitful.𝚯}) = u"K"(x)
 _absolute(x) = x
 
 (s::Seasonal)(t) = s.mean + s.amplitude * sin(2π * (t - s.phase) / s.period)
-resolve(s::Seasonal, pars) = Seasonal(s.mean, s.amplitude, resolve(s.phase, pars), s.period)
 
 """
     VaryingTemperatureCorrection(response, pars, temperature::AbstractForcing)
@@ -130,7 +124,7 @@ struct VaryingTemperatureCorrection{R,P,F<:AbstractForcing}
 end
 
 tempcorr(tr::AbstractTemperatureResponse, pars::NamedTuple, T::AbstractForcing) =
-    VaryingTemperatureCorrection(tr, pars, resolve(T, pars))
+    VaryingTemperatureCorrection(tr, pars, T)
 
 """
     tempcorr_at(TC, t)

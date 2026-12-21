@@ -27,11 +27,11 @@ check_reachable(x::DataContext, sex, e::AbstractEstimator, o::DEBAnimal, pars, t
     check_reachable(x.val, sex, e, o, pars, transition_state)
 # Transitions depend on food level
 function check_reachable(x::AtFood, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state)
-    pars_f = merge(pars, (; f=resolve(x.f, pars)))
+    pars_f = merge(pars, (; x.f))
     check_reachable(x.val, sex, e, o, pars_f, compute_transition_state(e, o, pars_f))
 end
 check_reachable(x::WithShapeCoefficient, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    check_reachable(x.val, sex, e, o, merge(pars, (; del_M=resolve(x.del_M, pars))), transition_state)
+    check_reachable(x.val, sex, e, o, merge(pars, (; x.del_M)), transition_state)
 # Food that varies over time starts at birth, the transitions are at the default `f`
 check_reachable(x::AtFood{<:AbstractForcing}, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, sex, e, o, pars, transition_state)

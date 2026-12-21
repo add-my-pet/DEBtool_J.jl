@@ -68,7 +68,7 @@ conditions(x, e, model, par, transitions) = (par, transitions)
 conditions(x::Union{AbstractTransition,Sex,DataContext,Period,ExperimentalCondition}, e, model, par, transitions) =
     conditions(x.val, e, model, par, transitions)
 function conditions(x::AtFood, e, model, par, transitions)
-    par_f = merge(par, (; f=resolve(x.f, par)))
+    par_f = merge(par, (; x.f))
     return conditions(x.val, e, model, par_f, compute_transition_state(e, model, par_f))
 end
 conditions(x::AtFood{<:AbstractForcing}, e, model, par, transitions) =
@@ -110,7 +110,7 @@ period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
 # Temperature correction for data point `x`, or the default `tc`
 # Shape does not affect dynamics, only the conversion to physical length
 conditions(x::WithShapeCoefficient, e, model, par, transitions) =
-    conditions(x.val, e, model, merge(par, (; del_M=resolve(x.del_M, par))), transitions)
+    conditions(x.val, e, model, merge(par, (; x.del_M)), transitions)
 
 data_tempcorr(x, tr, par, tc) = tc
 data_tempcorr(x::Union{AbstractTransition,Sex,DataContext,Period}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
@@ -126,19 +126,19 @@ function predict_variate(u::AtTemperature, e::AbstractEstimator, o::DEBAnimal, p
     predict_variate(u.val, e, o, pars, transition_state, TC_data)
 end
 predict_variate(u::WithShapeCoefficient, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_variate(u.val, e, o, merge(pars, (; del_M=resolve(u.del_M, pars))), transition_state, TC)
+    predict_variate(u.val, e, o, merge(pars, (; u.del_M)), transition_state, TC)
 # Transitions depend on food level, so they are recomputed at the data set `f`
 function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
-    pars_f = merge(pars, (; f=resolve(u.f, pars)))
+    pars_f = merge(pars, (; u.f))
     transition_state_f = compute_transition_state(e, o, pars_f)
     predict_variate(u.val, e, o, pars_f, transition_state_f, TC)
 end
 # Food that varies over time starts at birth, so the embryo develops at the default `f`
 predict_variate(u::AtFood{<:AbstractForcing}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_variate(u.val, e, o, merge(pars, (; f=resolve(u.f, pars))), transition_state, TC)
+    predict_variate(u.val, e, o, merge(pars, (; u.f)), transition_state, TC)
 # Times are shifted to the origin of the independent time variable
 predict_variate(u::TimeOffset, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_variate(shift_time(u.val, resolve(u.offset, pars)), e, o, pars, transition_state, TC)
+    predict_variate(shift_time(u.val, u.offset), e, o, pars, transition_state, TC)
 shift_time(u::Univariate, Δt) = Univariate(shift_time(u.independent, Δt), u.dependent)
 shift_time(u::Multivariate, Δt) = Multivariate(shift_time(u.independent, Δt), u.dependents)
 shift_time(u::DataContext, Δt) = rebuild(u, shift_time(u.val, Δt))

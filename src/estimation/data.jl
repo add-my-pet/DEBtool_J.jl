@@ -346,19 +346,6 @@ from the defaults, such as temperature or food level.
 abstract type ExperimentalCondition{X,V} <: DataContext{X,V} end
 
 """
-    ParameterRef{K}
-    ParameterRef(name::Symbol)
-
-A reference to the parameter `name`, resolved from the parameters
-when predicting. Used e.g. for food levels estimated per data set.
-"""
-struct ParameterRef{K} end
-ParameterRef(name::Symbol) = ParameterRef{name}()
-
-resolve(x, pars) = x
-resolve(::ParameterRef{K}, pars) where K = getproperty(pars, K)
-
-"""
     AtTemperature(temperature, val)
 
 A wrapper type to specify that observed data was at a different
@@ -387,13 +374,13 @@ rebuild(at::AtTemperature, val) = AtTemperature(at.t, val)
     AtFood(f, val)
 
 A wrapper type to specify that observed data was at scaled functional
-response `f`, rather than the default `f` parameter. `f` can be a number
-or a [`ParameterRef`](@ref) to a parameter estimated for this data set.
+response `f`, rather than the default `f` parameter. `f` is a number,
+or an [`AbstractForcing`](@ref) for food that varies over the time of the observations.
 
 # Example
 
 ```julia
-AtFood(ParameterRef(:f_tL), Univariate(Time(u"d"), Length(u"cm"), data))
+AtFood(0.88, Univariate(Time(u"d"), Length(u"cm"), data))
 ```
 """
 struct AtFood{F,V} <: ExperimentalCondition{F,V}
@@ -409,12 +396,11 @@ rebuild(at::AtFood, val) = AtFood(at.f, val)
 A wrapper type to specify that lengths in observed data were measured
 with shape coefficient `del_M`, rather than the default `del_M` parameter,
 e.g. for another length measure, an egg or larva, or males.
-`del_M` can be a number or a [`ParameterRef`](@ref).
 
 # Example
 
 ```julia
-Male(Puberty(WithShapeCoefficient(ParameterRef(:del_Mm), 12.0u"cm")))
+Male(Puberty(WithShapeCoefficient(0.4, 12.0u"cm")))
 ```
 """
 struct WithShapeCoefficient{D,V} <: ExperimentalCondition{D,V}
@@ -429,13 +415,12 @@ rebuild(w::WithShapeCoefficient, val) = WithShapeCoefficient(w.del_M, val)
 
 A wrapper type to specify that times in observed data are measured from
 an origin `offset` after birth, e.g. from eye opening or from arrival
-at a site. `offset` can be a time or a [`ParameterRef`](@ref) to a
-parameter estimated for this data set.
+at a site.
 
 # Example
 
 ```julia
-TimeOffset(ParameterRef(:t_0), Univariate(Time(u"d"), Length(u"cm"), data))
+TimeOffset(30.0u"d", Univariate(Time(u"d"), Length(u"cm"), data))
 ```
 """
 struct TimeOffset{O,V} <: ExperimentalCondition{O,V}
