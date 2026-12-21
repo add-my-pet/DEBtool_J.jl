@@ -15,7 +15,7 @@ function Makie.plot(mbe::DEBtool_J.MetabolismBehaviorEnvironment;
         # Define an axis to plot into
         ax1 = Axis(layout[1:5, 1])
         sol = lift(obs) do par
-            simulate(simulator, DEBtool_J.rebuild(mbe; par))
+            _joined(simulate(simulator, DEBtool_J.rebuild(mbe; par)))
         end
         # And plot a heatmap of the output of `f`
         plot_colored!(ax1, sol; label, kw...)
@@ -36,6 +36,10 @@ function Makie.plot(mbe::DEBtool_J.MetabolismBehaviorEnvironment;
         end
     end
 end
+
+# The unitless times and states of all stages, in order
+_joined(result::DEBSolution) =
+    (; t=reduce(vcat, map(sol -> sol.t, collect(result.solutions))), u=reduce(vcat, map(sol -> sol.u, collect(result.solutions))))
 
 function plot_colored!(axis, sol_obs; 
     color=[:red, :green, :blue, :yellow, :cyan, :magenta][eachindex(sol_obs[].u[1])],

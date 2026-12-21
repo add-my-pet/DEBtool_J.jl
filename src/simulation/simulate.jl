@@ -1,7 +1,7 @@
 """
     simulate(s::Simulator mbe::MetabolismBehaviorEnvironment)
 
-Simulates lifecycle trajectory, returning an OrdinaryDiffEQ.jl output.
+Simulates lifecycle trajectory, returning a [`DEBSolution`](@ref).
 
 # Arguments
 
@@ -27,9 +27,119 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     return _simulate_life(s, mbe, lc, ends, initialise_state(s, mbe))
 end
 function _simulate_life(s, mbe, lc, ends, state)
-    start = rebuild(first(transitions(lc)), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
-    (; sols) = simulate(s, Unscaled(), mbe, Transitions((start,)), state, first(s.tspan), map(Pair, values(lifestages(lc)), ends))
-    return combine_sols!(sols...)
+    start = rebuild(first(values(transitions(lc))), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
+    stages = values(lifestages(lc))
+    (; sols, reconstructor) = simulate(s, Unscaled(), mbe, Transitions((start,)), state, first(s.tspan), map(Pair, stages, ends))
+    return DEBSolution(stages, ends, sols, reconstructor, mbe)
+end
+
+"""
+    DEBSolution
+
+The result of [`simulate`](@ref): one ODE solution per life stage, with what is
+needed to put units back on the state.
+
+The ODEs are solved without units. Calling the solution returns states as nested
+`NamedTuple`s with units, built from the same template as the initial state:
+
+```julia
+result = simulate(Simulator(; tspan=(0.0, 3000.0)), mbe)
+result(100.0)                   # (; metabolism=(; E, L, E_H, E_R, s_M), behavior, environment)
+result(100.0u"d").metabolism.L  # times may also have units
+result(0.0:1.0:3000.0)          # a `Vector` of states
+```
+
+# Functions
+
+- [`times`](@ref)`(result)`: the times chosen by the solver, with units.
+- [`states`](@ref)`(result)`: the states at those times, with units.
+- [`stage_at`](@ref)`(result, t)`: the life stage at time `t`.
+- [`transition_times`](@ref)`(result)`: the transitions reached, with their times.
+
+# Fields
+
+- `stages`: the life stages of the life cycle, in order.
+- `ends`: the transition that ends each stage, the last at `Death`.
+- `solutions`: an OrdinaryDiffEq.jl solution for each stage reached, in order.
+- `reconstructor`: a `StateReconstructor` holding the unitful state template.
+- `mbe`: the `MetabolismBehaviorEnvironment`, with all compound parameters.
+"""
+struct DEBSolution{ST<:Tuple,EN<:Tuple,SS<:Tuple,R<:StateReconstructor,M}
+    stages::ST
+    ends::EN
+    solutions::SS
+    reconstructor::R
+    mbe::M
+end
+
+time_units(result::DEBSolution) = result.reconstructor.time_units
+_strip_time(result::DEBSolution, t::Number) = t
+_strip_time(result::DEBSolution, t::Unitful.Time) = ustrip(time_units(result), t)
+
+# The index of the stage at time `t`: the first stage that ends at or after `t`.
+# At a transition, this is the stage that the transition ends.
+function _stage_index(result::DEBSolution, t)
+    i = findfirst(sol -> t <= last(sol.t), result.solutions)
+    if isnothing(i) || t < first(first(result.solutions).t)
+        throw(DomainError(t, "outside the simulated time span"))
+    end
+    return i
+end
+
+(result::DEBSolution)(t::Number) = _state_at(result, _strip_time(result, t))
+(result::DEBSolution)(ts::AbstractArray) = map(result, ts)
+function _state_at(result::DEBSolution, t)
+    sol = result.solutions[_stage_index(result, t)]
+    return to_obj(result.reconstructor, sol(t))
+end
+
+"""
+    stage_at(result::DEBSolution, t)
+
+The life stage at time `t`.
+"""
+stage_at(result::DEBSolution, t) = result.stages[_stage_index(result, _strip_time(result, t))]
+
+"""
+    times(result::DEBSolution)
+
+The times chosen by the solver, with units, for all stages in order.
+Times at transitions appear twice: at the end of one stage and the start of the next.
+"""
+times(result::DEBSolution) = reduce(vcat, map(sol -> sol.t, collect(result.solutions))) .* time_units(result)
+
+"""
+    states(result::DEBSolution)
+
+The states at [`times`](@ref)`(result)`, with units.
+"""
+states(result::DEBSolution) =
+    reduce(vcat, map(sol -> map(u -> to_obj(result.reconstructor, u), sol.u), collect(result.solutions)))
+
+"""
+    transition_times(result::DEBSolution)
+
+The transitions reached during the simulation, as `transition => time` pairs.
+"""
+function transition_times(result::DEBSolution)
+    reached = filter(collect(zip(result.ends, result.solutions))) do (_, sol)
+        sol.retcode == SciMLBase.ReturnCode.Terminated
+    end
+    return [tr => last(sol.t) * time_units(result) for (tr, sol) in reached]
+end
+
+function Base.show(io::IO, ::MIME"text/plain", result::DEBSolution)
+    ts = times(result)
+    println(io, "DEBSolution from ", first(ts), " to ", last(ts))
+    for (i, stage) in enumerate(result.stages)
+        print(io, "  ", nameof(typeof(stage)), " (", nameof(typeof(morph(stage))), "): ")
+        if i > length(result.solutions)
+            println(io, "not reached")
+        else
+            sol = result.solutions[i]
+            println(io, first(sol.t) * time_units(result), " to ", last(sol.t) * time_units(result))
+        end
+    end
 end
 # An egg that never reaches birth is not simulated
 _simulate_life(s, mbe, lc, ends, u::Unreachable) = u
@@ -42,7 +152,7 @@ function simulate(s::Simulator, scaling::AbstractScaling, mbe, trans::Transition
     (; sols, transition) = _simulate_stages(s, scaling, sr, mbe, t, state, trans, (), stages...; callback, kw...)
     # The metabolism state at each saved time of each stage
     states = map(sol -> map(u -> to_obj(sr, u).metabolism, sol.u), sols)
-    return (; sols, states, transition)
+    return (; sols, states, transition, reconstructor=sr)
 end
 time_units(::Scaled) = nothing
 time_units(::Unscaled) = u"d"

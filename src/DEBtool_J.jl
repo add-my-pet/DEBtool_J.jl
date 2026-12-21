@@ -38,6 +38,9 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     hep_animal, hex_animal, hax_animal
 
 export estimate, simulate, Unreachable
+export DEBSolution, times, states, stage_at, transition_times
+export outputs, powers, mass_fluxes, body_weights, thermodynamics
+export AbstractNitrogenWaste, Ammonoletic, Ureotelic, Uricotelic
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 
@@ -77,6 +80,7 @@ include("estimation/predict.jl")
 include("estimation/reachable.jl")
 
 include("simulation/simulate.jl")
+include("simulation/outputs.jl")
 include("simulation/traits.jl")
 
 end # module DEBtool_J
