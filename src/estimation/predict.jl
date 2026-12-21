@@ -71,6 +71,8 @@ function conditions(x::AtFood, e, model, par, transitions)
     par_f = merge(par, (; f=resolve(x.f, par)))
     return par_f, compute_transition_state(e, model, par_f)
 end
+conditions(x::AtFood{<:AbstractForcing}, e, model, par, transitions) =
+    throw(ArgumentError("Food that varies over time is only supported for time series"))
 
 """
     period_time(x, transitions, par)
@@ -131,6 +133,9 @@ function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, tr
     transition_state_f = compute_transition_state(e, o, pars_f)
     predict_variate(u.val, e, o, pars_f, transition_state_f, TC)
 end
+# Food that varies over time starts at birth, so the embryo develops at the default `f`
+predict_variate(u::AtFood{<:AbstractForcing}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_variate(u.val, e, o, merge(pars, (; f=resolve(u.f, pars))), transition_state, TC)
 # Times are shifted to the origin of the independent time variable
 predict_variate(u::TimeOffset, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(shift_time(u.val, resolve(u.offset, pars)), e, o, pars, transition_state, TC)
@@ -157,7 +162,9 @@ predict_variate(dependent::Male, independent::Data, e::AbstractEstimator, o::DEB
     predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), transition_state[Male()], TC)
 # von Bertalanffy growth from birth at the reference temperature growth rate r_B,
 # over the time at reference temperature
-function predict_variate(dependent::Length, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+predict_variate(dependent::Union{Length,WetWeight}, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_growth(pars.f, dependent, independent, o, pars, transition_state, TC)
+function predict_growth(f::Number, dependent::Length, independent::Time, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
     Lw_b = transition_state[Birth()].derived.L / pars.del_M
     Lw_i = transition_state[Ultimate()].derived.L / pars.del_M
@@ -187,7 +194,7 @@ function predict_variate(dependent::ReproductionRate, independent::Union{Length,
         TC * κ_R * powers.buffer * L_m^2 / UE0
     end
 end
-function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
+function predict_growth(f::Number, dependent::WetWeight, independent::Time, o::DEBAnimal, pars, transition_state, TC)
     (; f, k_M, L_m, v, ω) = pars
     L_b = transition_state[Birth()].derived.L # cm, length at birth, ultimate
     L_i = transition_state[Ultimate()].derived.L
@@ -196,6 +203,9 @@ function predict_variate(dependent::WetWeight, independent::Time, e::AbstractEst
     ir_B = 3 / k_M + 3 * f * L_m / v # d, 1/von Bert growth rate
     return map(t -> wet_weight(L_i - (L_i - L_b) * exp(-corrected_time(TC, zero(t), t) / ir_B), f, ω), independent.val)
 end
+# Food that varies over time since birth needs the stage ODEs
+predict_growth(food::AbstractForcing, dependent, independent::Time, o::DEBAnimal, pars, transition_state, TC) =
+    predict_since(food, dependent, TimeSince{Birth}(independent.val), o, pars, transition_state, TC)
 
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
 # Initial wet weight of an egg or foetus is its reserve, as in AmP
@@ -251,8 +261,11 @@ function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::Abs
     return cumulative_reproduction(o, pars, trans, trans[u].τ)
 end
 
-# Observations since any transition, from the stage ODEs at constant food and temperature
-function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, independent::TimeSince{X}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) where X
+# Observations since any transition, from the stage ODEs
+predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, independent::TimeSince, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+    predict_since(pars.f, dependent, independent, o, pars, transition_state, TC)
+# At constant food
+function predict_since(f::Number, dependent, independent::TimeSince{X}, o::DEBAnimal, pars, transition_state, TC) where X
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     # Age includes the delay before development starts
@@ -262,6 +275,17 @@ function predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, i
         at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, tempcorr_at(TC, t)), o, pars, trans, condition)
     end
 end
+# Food that varies over the time since transition `X`, solved once along the trajectory
+function predict_since(food::AbstractForcing, dependent, independent::TimeSince{X}, o::DEBAnimal, pars, transition_state, TC::Number) where X
+    trans = transition_state[Female()]
+    τ_X = scaled_age_at(X, trans)
+    rate = pars.k_M * TC
+    τs = map(t -> τ_X + ustrip(NoUnits, rate * (t - delay_since(X, o, pars))), independent.val)
+    food_τ = SinceScaledAge(food, τ_X, rate)
+    return observe_after((stage, state) -> observed(dependent, stage, state, pars, TC), X, o, pars, trans, food_τ, τs)
+end
+predict_since(food::AbstractForcing, dependent, independent::TimeSince, o::DEBAnimal, pars, transition_state, TC) =
+    throw(ArgumentError("Food and temperature that both vary over time are not supported"))
 # Growth over an interval from an observed size, starting at the age the size is reached
 function predict_variate(dependent::After{<:Any,<:Union{Length,WetWeight}}, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]

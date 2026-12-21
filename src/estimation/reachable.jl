@@ -30,6 +30,9 @@ function check_reachable(x::AtFood, sex, e::AbstractEstimator, o::DEBAnimal, par
     pars_f = merge(pars, (; f=resolve(x.f, pars)))
     check_reachable(x.val, sex, e, o, pars_f, compute_transition_state(e, o, pars_f))
 end
+# Food that varies over time starts at birth, the transitions are at the default `f`
+check_reachable(x::AtFood{<:AbstractForcing}, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
+    check_reachable(x.val, sex, e, o, pars, transition_state)
 check_reachable(x::Female, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, Female(), e, o, pars, transition_state)
 check_reachable(x::Male, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =

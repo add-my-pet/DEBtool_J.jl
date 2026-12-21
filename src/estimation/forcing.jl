@@ -66,6 +66,25 @@ function (s::LinearSeries)(t)
     return values[i] + w * (values[i+1] - values[i])
 end
 breakpoints(s::LinearSeries) = s.times
+resolve(s::LinearSeries, pars) = LinearSeries(s.times, map(v -> resolve(v, pars), s.values))
+
+"""
+    SinceScaledAge(forcing, τ_0, rate)
+
+`forcing` of the time since scaled age `τ_0`, called with a scaled age `τ`,
+where `rate` is the scaled age per unit of time, e.g. `k_M * TC`.
+Used to drive the scaled ODEs with a forcing over the time of the data.
+"""
+struct SinceScaledAge{F<:AbstractForcing,T,R} <: AbstractForcing
+    forcing::F
+    τ_0::T
+    rate::R
+end
+(f::SinceScaledAge)(τ) = f.forcing((τ - f.τ_0) / f.rate)
+breakpoints(f::SinceScaledAge) = map(t -> f.τ_0 + ustrip(NoUnits, f.rate * t), breakpoints(f.forcing))
+
+# Environmental variables that are forcings vary with time
+_value_at(f::AbstractForcing, t) = f(t)
 
 """
     Seasonal(; mean, amplitude, phase, period=365.0u"d")

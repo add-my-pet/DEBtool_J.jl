@@ -26,7 +26,8 @@ function ConstantEnvironment(;
     return ConstantEnvironment(temperature, food, tempcorrection)
 end
 
-getattime(e::ConstantEnvironment, x, t) = getproperty(e, x)  
+getattime(e::ConstantEnvironment, x, t) = _value_at(getproperty(e, x), t)
+_value_at(x, t) = x
 tspan(e::ConstantEnvironment) = first(e.time), last(e.time)
 
 """

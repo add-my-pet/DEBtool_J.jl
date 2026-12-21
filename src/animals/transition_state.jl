@@ -134,6 +134,56 @@ function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state,
     end
 end
 
+"""
+    observe_after(f, X, o::DEBAnimal, pars, transitions::Transitions, food, τs)
+
+Apply `f(stage, state)` to the scaled states at scaled ages `τs`, solving the ODE
+of each stage after transition `X` from its state in `transitions`, with
+environmental `food` as a function of scaled age. Later transitions are found
+again, as food may differ from that of `transitions`, so the whole trajectory
+is solved once. `transitions` must be for a single sex.
+Observations before `X` or after death are NaN.
+"""
+function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
+    stages, trans, start = _after(X, map(first, values(lifecycle(o))), values(transitions))
+    at_start = f(first(stages), scaled_stage_entry(first(stages), start.state, pars))
+    out = fill(_nan(at_start), length(τs))
+    # Nothing after an unreachable transition can be observed
+    isnan(start.τ) && return out
+    out[τs .== start.τ] .= Ref(at_start)
+    return _observe_stages!(out, f, o, pars, transitions, food, τs, start, stages, trans)
+end
+_after(::Type{X}, stages, trans::Tuple{<:X,Vararg}) where X = Base.tail(stages), Base.tail(trans), first(trans).val
+_after(::Type{X}, stages, trans) where X = _after(X, Base.tail(stages), Base.tail(trans))
+_after(::Type{X}, stages, trans::Tuple{}) where X = throw(ArgumentError("No $X transition to start from"))
+
+# Nothing is observed after the last stage ends with death
+_observe_stages!(out, f, o, pars, transitions, food, τs, previous, ::Tuple{}, ::Tuple{}) = out
+function _observe_stages!(out, f, o, pars, transitions, food, τs, previous, stages, trans)
+    i = findall(>(previous.τ), τs)
+    isempty(i) && return out
+    stage, transition = first(stages), first(trans)
+    state = scaled_stage_entry(stage, previous.state, pars)
+    callback = scaled_transition_callback(stage, transition, pars, transitions, previous, state)
+    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food), pars)
+    sr = StateReconstructor(d_scaled, state, nothing)
+    τ_last = maximum(τs[i])
+    problem = ODEProblem(sr, (previous.τ, τ_last), rebuild(stage, mbe))
+    # Stop at the breakpoints of the food, where its rate of change jumps
+    tstops = filter(τ -> previous.τ < τ < τ_last, collect(breakpoints(food)))
+    sol = solve(problem, Tsit5();
+        saveat=sort(τs[i]), save_start=false, save_end=true, tstops,
+        abstol=1e-9, reltol=1e-9, callback,
+    )
+    τ_end = last(sol.t)
+    for j in i
+        τs[j] <= τ_end && (out[j] = f(stage, to_obj(sr, sol.u[findfirst(==(τs[j]), sol.t)])))
+    end
+    # A transition that ends the stage before the last data starts the next stage
+    next = (; state=to_obj(sr, last(sol.u)), τ=τ_end)
+    return _observe_stages!(out, f, o, pars, transitions, food, τs, next, Base.tail(stages), Base.tail(trans))
+end
+
 # Relative rates of change just above the solver tolerance of 1e-9 are numerical noise
 _steady(u, du) = all(i -> abs(du[i]) <= 1e-8 * max(abs(u[i]), 1.0), eachindex(u))
 
