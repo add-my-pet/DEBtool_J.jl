@@ -19,10 +19,10 @@ isdefined(Main, :load_species) || include(joinpath(dirname(pathof(DEBtool_J)), "
 
     @testset "series values are resolved from parameters" begin
         spec = Dict("series" => Dict("times" => [0, 100], "units" => "d",
-            "values" => [Dict("parameter" => "f_0"), 0.5]))
+            "parameters" => ["f_0", "f_100"]))
         series = food_level(spec)
-        @test series.values == [ParameterRef(:f_0), 0.5]
-        pars_f = merge(pars, (; f_0=0.9))
+        @test series.values == [ParameterRef(:f_0), ParameterRef(:f_100)]
+        pars_f = merge(pars, (; f_0=0.9, f_100=0.5))
         low = predict_variate(AtFood(series, data), e, organism, pars_f, transitions, TC)
         @test first(low) ≈ first(constant) rtol = 1e-4
         @test all(low[2:end] .< constant[2:end])
