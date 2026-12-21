@@ -54,6 +54,8 @@ function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans:
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         start = scaled_stage_entry(stage, previous.val.state, pars)
+        # A condition reached at the start of the stage never crosses zero in the solve
+        reached(condition, previous.val) && return f(stage, start, previous.val.τ)
         event = CallbackReconstructor(start) do u, t, i
             distance(condition, u, t)
         end

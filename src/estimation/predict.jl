@@ -65,11 +65,11 @@ Parameters and transitions for the experimental conditions of data point `x`.
 Transitions are recomputed when `x` is at a different food level.
 """
 conditions(x, e, model, par, transitions) = (par, transitions)
-conditions(x::Union{AbstractTransition,Sex,DataContext,Period}, e, model, par, transitions) =
+conditions(x::Union{AbstractTransition,Sex,DataContext,Period,ExperimentalCondition}, e, model, par, transitions) =
     conditions(x.val, e, model, par, transitions)
 function conditions(x::AtFood, e, model, par, transitions)
     par_f = merge(par, (; f=resolve(x.f, par)))
-    return par_f, compute_transition_state(e, model, par_f)
+    return conditions(x.val, e, model, par_f, compute_transition_state(e, model, par_f))
 end
 conditions(x::AtFood{<:AbstractForcing}, e, model, par, transitions) =
     throw(ArgumentError("Food that varies over time is only supported for time series"))
