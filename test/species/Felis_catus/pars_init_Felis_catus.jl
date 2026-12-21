@@ -37,10 +37,10 @@ organism=stx_animal(;
     convention=MatlabCompatible(),
     developmentdelay=DevelopmentDelay(),
     lifecycle=LifeCycle(
-        Foetus() => Birth(),
-        Baby() => Dimorphic(Female(Weaning()), Male(Weaning())),
-        Juvenile() => Dimorphic(Female(Puberty()), Male(Puberty())),
-        Adult() => Dimorphic(Female(Ultimate()), Male(Ultimate())),
+        Fertilization() => Foetus(),
+        Birth() => Baby(),
+        Dimorphic(Female(Weaning()), Male(Weaning())) => Juvenile(),
+        Dimorphic(Female(Puberty()), Male(Puberty())) => Adult(),
     ),
 )
 

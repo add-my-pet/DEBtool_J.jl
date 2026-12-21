@@ -84,91 +84,91 @@ transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # Animal constructors with default lifecycles for the add-my-pet model types
 std_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile() => Puberty(),
-        Adult() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Juvenile(),
+        Puberty() => Adult(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 stf_animal(;
     lifecycle=LifeCycle(
-        Foetus() => Birth(),
-        Juvenile() => Puberty(),
-        Adult() => Ultimate(),
+        Fertilization() => Foetus(),
+        Birth() => Juvenile(),
+        Puberty() => Adult(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 stx_animal(;
     lifecycle=LifeCycle(
-        Foetus() => Birth(),
-        Baby() => Weaning(),
-        Juvenile() => Puberty(),
-        Adult() => Ultimate(),
+        Fertilization() => Foetus(),
+        Birth() => Baby(),
+        Weaning() => Juvenile(),
+        Puberty() => Adult(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 ssj_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Larva() => Onset{Metamorphosis}(),
-        Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}(),
-        Juvenile() => Puberty(),
-        Adult() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Larva(),
+        Onset{Metamorphosis}() => Metamorphosis{Isomorph,NoFeeding}(),
+        Completion{Metamorphosis}() => Juvenile(),
+        Puberty() => Adult(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 sbp_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile() => Puberty(),
-        Adult{NoGrowth,Feeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Juvenile(),
+        Puberty() => Adult{NoGrowth,Feeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 abj_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
-        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
-        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Juvenile{V1Morph,Feeding}(),
+        Completion{V1Morph}() => Juvenile{Accelerated{Isomorph},Feeding}(),
+        Puberty() => Adult{Accelerated{Isomorph},Feeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 abp_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile{V1Morph,Feeding}() => Puberty(),
-        Adult{Accelerated{NoGrowth},Feeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Juvenile{V1Morph,Feeding}(),
+        Puberty() => Adult{Accelerated{NoGrowth},Feeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 asj_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Juvenile() => Onset{V1Morph}(),
-        Juvenile{V1Morph,Feeding}() => Completion{V1Morph}(),
-        Juvenile{Accelerated{Isomorph},Feeding}() => Puberty(),
-        Adult{Accelerated{Isomorph},Feeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Juvenile(),
+        Onset{V1Morph}() => Juvenile{V1Morph,Feeding}(),
+        Completion{V1Morph}() => Juvenile{Accelerated{Isomorph},Feeding}(),
+        Puberty() => Adult{Accelerated{Isomorph},Feeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 # Insects: the imago does not grow or feed, and reproduces from the buffer
 hep_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Instar{1,V1Morph,Maturing}() => Puberty(),
-        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Emergence(),
-        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Instar{1,V1Morph,Maturing}(),
+        Puberty() => Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}(),
+        Emergence() => Imago{Accelerated{NoGrowth},NoFeeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
 hax_animal(;
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
-        Instar{1,V1Morph,Maturing}() => Puberty(),
-        Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}() => Pupation(),
-        Pupa{Accelerated{Isomorph}}() => Emergence(),
-        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+        Fertilization() => Embryo(),
+        Birth() => Instar{1,V1Morph,Maturing}(),
+        Puberty() => Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}(),
+        Pupation() => Pupa{Accelerated{Isomorph}}(),
+        Emergence() => Imago{Accelerated{NoGrowth},NoFeeding}(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
@@ -177,13 +177,13 @@ hex_animal(; kw...) = hex_animal(Val{1}(); kw...)
 hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
 hex_animal(::Val{N};
     lifecycle=LifeCycle(
-        Embryo() => Birth(),
+        Fertilization() => Embryo(),
+        Birth() => Instar{1,V1Morph,Reproducing{MaximumBufferFraction}}(),
         ntuple(Val{N-1}()) do n
-            Instar{n,V1Morph,Reproducing{MaximumBufferFraction}}() => Moult{n}()
+            Moult{n}() => Instar{n+1,V1Morph,Reproducing{MaximumBufferFraction}}()
         end...,
-        Instar{N,V1Morph,Reproducing{MaximumBufferFraction}}() => Pupation(),
-        Pupa{Accelerated{Isomorph}}() => Emergence(),
-        Imago{Accelerated{NoGrowth},NoFeeding}() => Ultimate(),
+        Pupation() => Pupa{Accelerated{Isomorph}}(),
+        Emergence() => Imago{Accelerated{NoGrowth},NoFeeding}(),
     ),
     kw...
 ) where N = DEBAnimal(; lifecycle, kw...)

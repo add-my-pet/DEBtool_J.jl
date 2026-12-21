@@ -44,9 +44,9 @@ organism = std_animal(;
     temperatureresponse = ArrheniusResponse(),
     convention = MatlabCompatible(),
     lifecycle = LifeCycle(
-        Embryo() => Dimorphic(Female(Birth()), Male(Birth())),
-        Juvenile() => Dimorphic(Female(Puberty()), Male(Puberty())),
-        Adult() => Dimorphic(Female(Ultimate()), Male(Ultimate())),
+        Fertilization() => Embryo(),
+        Dimorphic(Female(Birth()), Male(Birth())) => Juvenile(),
+        Dimorphic(Female(Puberty()), Male(Puberty())) => Adult(),
     ),
 )
 

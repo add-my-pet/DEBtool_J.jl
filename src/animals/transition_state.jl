@@ -13,17 +13,22 @@ compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
-    init = (Fertilization((; state=init_scaled_state(first_stage(lifecycle), pars), τ=0.0)),)
-    states = _fold_transitions(e, o, pars, init, values(lifecycle)...)
-    # Remove the init state
-    return Transitions(Base.tail(states)...)
+    (fertilization, stage) = first(values(lifecycle))
+    init = (compute_transition_state(fertilization, stage, pars),)
+    states = _fold_transitions(e, o, pars, init, stage, Base.tail(values(lifecycle))...)
+    # TODO Ultimate is not a transition, store it elsewhere
+    ultimate = compute_transition_state(last_stage(lifecycle), Ultimate(), e, o, pars, Transitions(states), last(states))
+    return Transitions(states..., ultimate)
 end
-_fold_transitions(e, o, pars, states) = states
-function _fold_transitions(e, o, pars, states, (stage, transition), rest...)
-    trans = Transitions(Base.tail(states))
+_fold_transitions(e, o, pars, states, stage) = states
+function _fold_transitions(e, o, pars, states, stage, (transition, next), rest...)
+    trans = Transitions(states)
     transition_state = compute_transition_state(stage, transition, e, o, pars, trans, last(states))
-    return _fold_transitions(e, o, pars, (states..., transition_state), rest...)
+    return _fold_transitions(e, o, pars, (states..., transition_state), next, rest...)
 end
+# The state at fertilization, from the stage it starts
+compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
+    Fertilization((; state=init_scaled_state(stage, pars), τ=0.0))
 ###############################################################################################################
 # Handle Dimorphism: split the transition to Female and Male
 function compute_transition_state(
@@ -152,7 +157,7 @@ is solved once. `transitions` must be for a single sex.
 Observations before `X` or after death are NaN.
 """
 function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
-    stages, trans, start = _after(X, map(first, values(lifecycle(o))), values(transitions))
+    stages, trans, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
     at_start = f(first(stages), scaled_stage_entry(first(stages), start.state, pars))
     out = fill(_nan(at_start), length(τs))
     # Nothing after an unreachable transition can be observed
@@ -160,7 +165,8 @@ function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transition
     out[τs .== start.τ] .= Ref(at_start)
     return _observe_stages!(out, f, o, pars, transitions, food, τs, start, stages, trans)
 end
-_after(::Type{X}, stages, trans::Tuple{<:X,Vararg}) where X = Base.tail(stages), Base.tail(trans), first(trans).val
+# Each stage starts with the transition at the same position
+_after(::Type{X}, stages, trans::Tuple{<:X,Vararg}) where X = stages, Base.tail(trans), first(trans).val
 _after(::Type{X}, stages, trans) where X = _after(X, Base.tail(stages), Base.tail(trans))
 _after(::Type{X}, stages, trans::Tuple{}) where X = throw(ArgumentError("No $X transition to start from"))
 

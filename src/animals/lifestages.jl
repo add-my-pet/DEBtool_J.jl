@@ -168,7 +168,7 @@ Hatched embryo still living on its yolk (an eleutheroembryo),
 between `Hatch` and `Birth`, the start of feeding:
 
 ```julia
-Embryo() => Hatch(), FreeEmbryo() => Birth()
+Hatch() => FreeEmbryo(), Birth() => Juvenile()
 ```
 """
 struct FreeEmbryo{M,T} <: AbstractEmbryo{M,T}
@@ -229,13 +229,13 @@ Larval life stage after `Birth`, ending in metamorphosis. Either instantaneous
 at `Completion{Larva}`, at maturity level `E_Hj`, e.g. a tadpole:
 
 ```julia
-Embryo() => Birth(), Larva() => Completion{Larva}(), Juvenile() => Puberty()
+Birth() => Larva(), Completion{Larva}() => Juvenile(), Puberty() => Adult()
 ```
 
 or at the `Onset` of a `Metamorphosis` stage, e.g. a leptocephalus:
 
 ```julia
-Larva() => Onset{Metamorphosis}(), Metamorphosis{Isomorph,NoFeeding}() => Completion{Metamorphosis}()
+Onset{Metamorphosis}() => Metamorphosis{Isomorph,NoFeeding}(), Completion{Metamorphosis}() => Juvenile()
 ```
 """
 struct Larva{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
@@ -330,7 +330,7 @@ Hatching from the egg shell, at maturity level `E_Hh`, before `Birth`.
 The hatchling still lives on its yolk, as a `FreeEmbryo`:
 
 ```julia
-Embryo() => Hatch(), FreeEmbryo() => Birth()
+Hatch() => FreeEmbryo(), Birth() => Juvenile()
 ```
 
 Where hatching coincides with the start of feeding, use `Birth`.
@@ -447,7 +447,7 @@ end
 
 ConstructionBase.constructorof(::Type{<:Moult{N}}) where {N} = Moult{N}
 
-const StageAndTransition = Pair{<:AbstractLifeStage,<:Union{<:AbstractTransition,<:Dimorphic,<:Sex}}
+const TransitionAndStage = Pair{<:Union{<:AbstractTransition,<:Dimorphic,<:Sex},<:AbstractLifeStage}
 
 
 """
@@ -473,17 +473,18 @@ has(model::AbstractLifeSequence, x::Union{AbstractTransition,AbstractLifeStage,S
 
     LifeCycle(sequence::Tuple)
 
-Holds an ordered tuple of stages and transition pairs.
+Holds an ordered tuple of `transition => stage` pairs, each transition
+starting the stage after it, from `Fertilization` on. The last stage ends with death.
 
 Crucially, `getindex` works by lifestage:
 
 `life[Puberty()]` will return the object wrapped by the `Puberty` transition.
 `life[Male(Puberty())]` may be required for `Dimorphic` transitions.
 """
-@kwdef struct LifeCycle{S<:Tuple{Vararg{StageAndTransition}}} <: AbstractLifeSequence
+@kwdef struct LifeCycle{S<:Tuple{Vararg{TransitionAndStage}}} <: AbstractLifeSequence
     sequence::S = ()
 end
-LifeCycle(args::StageAndTransition...) = LifeCycle(args)
+LifeCycle(args::TransitionAndStage...) = LifeCycle(args)
 
 """
     Transitions <: AbstractLifeSequence
@@ -497,7 +498,7 @@ Holds an ordered tuple of `AbstractTransition`s.
 end
 Transitions(args::Union{Dimorphic,Sex,AbstractTransition}...) = Transitions(args)
 
-transitions(lc::LifeCycle) = Transitions(map(last, values(lc)))
+transitions(lc::LifeCycle) = Transitions(map(first, values(lc)))
 transitions(tr::Transitions) = tr
 
 """
@@ -510,23 +511,11 @@ Holds a sequence of `AbstractLifeStage`.
 end
 LifeStages(args::AbstractLifeStage...) = LifeStages(args)
 
-lifestages(lc::LifeCycle) = LifeStages(map(first, values(lc)))
+lifestages(lc::LifeCycle) = LifeStages(map(last, values(lc)))
 lifestages(ls::LifeStages) = ls
 
-first_stage(lc::LifeCycle) = first(first(values(lc)))
-
-"""
-    stage_before(lifecycle::LifeCycle, transition::AbstractTransition)
-
-Returns the life stage that ends with `transition`.
-"""
-stage_before(lc::LifeCycle, t::AbstractTransition) = _stage_before(t, values(lc)...)
-_stage_before(t, (stage, transition), rest...) =
-    _is_transition(transition, t) ? stage : _stage_before(t, rest...)
-_stage_before(t) = throw(ArgumentError("No stage ends with $(basetypeof(t))"))
-_is_transition(x::Dimorphic, t) = _is_transition(x.a, t)
-_is_transition(x::Sex, t) = _is_transition(x.val, t)
-_is_transition(x, t) = x isa basetypeof(t)
+first_stage(lc::LifeCycle) = last(first(values(lc)))
+last_stage(lc::LifeCycle) = last(last(values(lc)))
 
 # The female transition of a possibly dimorphic transition
 _female(t::Dimorphic) = _female(t.a)

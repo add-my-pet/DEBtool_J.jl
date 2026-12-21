@@ -45,9 +45,10 @@ end
 # before puberty raises ultimate length by s_M, which is only known after solving
 # the stages, so then predictions give NaN for unreachable puberty instead.
 _puberty_unreachable(lc, c, p) = _puberty_unreachable(c, p, values(lc)...)
-_puberty_unreachable(c, p) = false # No puberty
-_puberty_unreachable(c, p, (s, t), rest...) =
-    _puberty_unreachable(morph(s), _female(t), c, p, rest...)
+_puberty_unreachable(c, p, last::Pair) = false # No puberty
+# The stage before each transition decides
+_puberty_unreachable(c, p, (_, s), (t, next), rest...) =
+    _puberty_unreachable(morph(s), _female(t), c, p, (t, next), rest...)
 _puberty_unreachable(::AbstractMorph, t, c, p, rest...) = _puberty_unreachable(c, p, rest...)
 _puberty_unreachable(::AbstractMorph, ::Puberty, c, p, rest...) =
     c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2

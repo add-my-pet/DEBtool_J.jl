@@ -91,12 +91,14 @@ to the `Period` between the transitions that start and end the stage.
 """
 stage_period(x, lc) = x
 stage_period(x::Union{Sex,DataContext}, lc) = rebuild(x, stage_period(x.val, lc))
-stage_period(x::Duration{X}, lc) where X = _stage_period(x, Fertilization, values(lc)...)
-_stage_period(x::Duration{X}, start, (stage, transition)::Pair{<:X}, rest...) where X =
-    Period{start,basetypeof(transition)}(x.val)
-_stage_period(x::Duration, start, (stage, transition)::Pair, rest...) =
-    _stage_period(x, basetypeof(transition), rest...)
-_stage_period(x::Duration{X}, start) where X = throw(ArgumentError("No $X stage in the lifecycle"))
+stage_period(x::Duration{X}, lc) where X = _stage_period(x, values(lc)...)
+_stage_period(x::Duration{X}, (start, stage)::Pair{<:Any,<:X}, (stop, next), rest...) where X =
+    Period{basetypeof(start),basetypeof(stop)}(x.val)
+# TODO the last stage ends with Death
+_stage_period(x::Duration{X}, (start, stage)::Pair{<:Any,<:X}) where X =
+    Period{basetypeof(start),Ultimate}(x.val)
+_stage_period(x::Duration, _, next, rest...) = _stage_period(x, next, rest...)
+_stage_period(x::Duration{X}, last) where X = throw(ArgumentError("No $X stage in the lifecycle"))
 
 # Periods from fertilization include the delay before development starts,
 # which is not temperature corrected
@@ -232,7 +234,7 @@ end
 function predict_variate(dependent::GonadoSomaticIndex, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; κ, g, k_M, y_V_E) = pars
     (; state) = transition_state[Female()][Ultimate()]
-    powers = scaled_powers(stage_before(lifecycle(o), Ultimate()), state, pars)
+    powers = scaled_powers(last_stage(lifecycle(o)), state, pars)
     body = state.l^3 * (scaled_reserve_density(state, g) + κ * g * y_V_E)
     return map(t -> TC * t * k_M * g * powers.reproduction / body, independent.val)
 end

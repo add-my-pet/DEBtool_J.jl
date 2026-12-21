@@ -25,8 +25,12 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     state_template = initialise_state(mbe)
     # Initiale state
     sr = StateReconstructor(d_sim, state_template, u"d")
+    lc = lifecycle(metabolism)
+    # Each stage ends with the transition that starts the next, the last at death
+    # TODO end the last stage with Death
+    ends = (Base.tail(values(transitions(lc)))..., Ultimate())
     sols = _simulate_stages(s, sr, mbe, first(tspan), state_template, Transitions(()), (),
-        values(lifecycle(metabolism))...
+        map(Pair, values(lifestages(lc)), ends)...
     )
     return combine_sols!(sols...)
 end

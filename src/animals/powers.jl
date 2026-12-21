@@ -37,9 +37,10 @@ The state is found by solving the stage ODE from its start until `condition`.
 """
 function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
     lc = lifecycle(o)
-    stages = map(first, values(lc))
+    stages = map(last, values(lc))
     init = Fertilization((; state=ode_initial_state(first_stage(lc), pars, transitions), τ=0.0))
-    return _at_scaled_state(f, o, pars, condition, init, stages, values(transitions))
+    # Each stage ends with the transition after the one that starts it
+    return _at_scaled_state(f, o, pars, condition, init, stages, Base.tail(values(transitions)))
 end
 # Egg embryos start from the initial reserve, set by the length at birth
 ode_initial_state(stage, pars, transitions) = init_scaled_state(stage, pars)
