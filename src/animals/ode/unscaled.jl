@@ -20,6 +20,9 @@ initialise_state(::AbstractEnvironment, simulator, ::MetabolismBehaviorEnvironme
 # - `E_H`: J, cumulated energy invested into maturity
 # - `E_R`: J, reproduction buffer
 # - `s_M`: -, acceleration factor, multiplies {p_Am} and v
+# - `q`: 1/d^2, ageing acceleration
+# - `h_A`: 1/d, hazard rate due to ageing
+# - `S`: -, survival probability
 
 # Integrate environment, behavior and metabolism
 function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)
@@ -30,7 +33,7 @@ function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)
     # Life stage and environment both influence behavior
     behavior, inner_environment = rates(s, state.behavior, rebuild(stage, nothing), behavior, p, t)
     # Metabolism responds to post-behavioral experience of the environment
-    metabolism = rates(s, state.metabolism, rebuild(stage, nothing), (; environment=inner_environment, par), t)
+    metabolism = rates(s, state.metabolism, rebuild(stage, nothing), merge(p, (; environment=inner_environment)), t)
     return (; metabolism, behavior, environment)
 end
 function rates(::AbstractScaling, state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
@@ -53,7 +56,7 @@ rates(::AbstractScaling, state, b::AbstractEnvironment, t) = state
 # κ_G  -, growth efficiency
 # E_G    J/cm^3, volume-specific costs of structure
 function rates(::Unscaled, state, stage::AbstractLifeStage, me, t)
-    (; environment, par) = me
+    (; environment, par, aging_start) = me
     (; κ) = par
     (; p_A, p_C, p_J, r) = stage_powers(stage, state, par, environment, t)
     dE = p_A - p_C # J/d, change in reserve
@@ -62,7 +65,46 @@ function rates(::Unscaled, state, stage::AbstractLifeStage, me, t)
     # Maturity is fixed while reproducing, but is still maintained
     dE_H = to_maturity(stage, (1 - κ) * p_C - p_J) # J/d, change in maturity
     dE_R = to_reproduction(stage, (1 - κ) * p_C - p_J) # J/d, change in reproduction buffer
-    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
+    aging = aging_rates(aging_start, stage, state, p_C, r, par, environment, t)
+    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M, aging...)
+end
+
+# When ageing starts, from the life cycle
+struct AgesFromBirth end
+# Holometabolous insects: the larva and pupa do not age, the imago starts afresh
+# (Llandres et al. 2015)
+struct AgesAsImago end
+aging_start(lc) = _aging_start(values(lifestages(lc)))
+_aging_start(::Tuple{}) = AgesFromBirth()
+_aging_start(::Tuple{Pupa,Vararg}) = AgesAsImago()
+_aging_start(stages::Tuple) = _aging_start(Base.tail(stages))
+
+"""
+    aging_rates(aging_start, stage, state, p_C, r, par, environment, t)
+
+Rates of ageing acceleration `q`, hazard rate `h_A` and survival `S`
+(DEB3 eq. 6.2):
+
+    dq/dt   = (q (L/L_m)^3 s_G + h_a TC^2) e (s_M v/L - r) - r q
+    dh_A/dt = q - r h_A
+    dS/dt   = -h_A S
+
+where `e (s_M v/L - r)` is `p_C / ([E_m] L^3)`. There is no ageing before birth,
+nor in the pupa, whose structure restarts from almost nothing. In a life cycle with
+a pupa, the larval instars do not age either, so the imago starts with `S = 1`.
+"""
+aging_rates(aging_start, stage::Union{Embryo,Foetus,Pupa}, state, p_C, r, par, environment, t) = _no_aging(state)
+aging_rates(::AgesAsImago, stage::Instar, state, p_C, r, par, environment, t) = _no_aging(state)
+_no_aging(state) = (; q=zero(state.q) / u"d", h_A=zero(state.h_A) / u"d", S=zero(state.S) / u"d")
+function aging_rates(aging_start, stage::AbstractLifeStage, state, p_C, r, par, environment, t)
+    (; s_G, h_a, E_m, L_m) = par
+    (; L, q, h_A, S) = state
+    TC = getattime(environment, :tempcorrection, t) # -, temperature correction at t
+    specific_mobilisation = p_C / (E_m * L^3)       # 1/d, e (s_M v/L - r)
+    dq = (q * (L / L_m)^3 * s_G + h_a * TC^2) * specific_mobilisation - r * q
+    dh_A = q - r * h_A
+    dS = -h_A * S
+    return (; q=dq, h_A=dh_A, S=dS)
 end
 
 """
@@ -124,6 +166,7 @@ function event_callback(s::AbstractScaling, stage, tr::AbstractTransition, mbe::
         event_callback(stage, tr, mbe.environment, template),
         event_callback(stage, tr, mbe.behavior, template),
         end_callback(s, stage, tr, mbe.par, trans, start, template),
+        death_callback(s, template),
     )
 end
 event_callback(stage, tr::AbstractTransition, ::AbstractEnvironment, template) = CallbackSet()
@@ -137,5 +180,20 @@ function end_callback(s::AbstractScaling, stage, tr::AbstractTransition, par, tr
     end
     return ContinuousCallback(event, terminate!)
 end
-# Nothing ends the last stage, the mean life span is computed in closed form
+# Only the death callback ends the last stage
 end_callback(::AbstractScaling, stage, tr::Death, par, trans, start, template) = CallbackSet()
+
+# Survival at death: the median life span, as in NicheMapR
+const SURVIVAL_AT_DEATH = 0.5
+
+# Death ends a simulation in any stage, when survival falls to `SURVIVAL_AT_DEATH`.
+# Estimation computes the mean life span in closed form instead.
+death_callback(::Scaled, template) = CallbackSet()
+function death_callback(::Unscaled, template)
+    event = CallbackReconstructor(template) do u, t, i
+        u.metabolism.S - SURVIVAL_AT_DEATH
+    end
+    return ContinuousCallback(event, terminate!; rootfind=SciMLBase.RightRootFind)
+end
+is_dead(::Scaled, state) = false
+is_dead(::Unscaled, state) = state.S <= SURVIVAL_AT_DEATH

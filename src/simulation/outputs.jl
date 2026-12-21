@@ -113,6 +113,7 @@ end
 Everything known about the organism at time `t`, as a `NamedTuple` with units:
 
 - time `t` and the metabolic state: `E`, `L`, `E_H`, `E_R`, `s_M`
+- `L_w`: physical length, `L / del_M`
 - weights: `W_V`, `W_E`, `W_R`, `W_w`, `W_d` (see [`body_weights`](@ref))
 - powers: `p_A`, `p_C`, `p_S`, `p_G`, `p_J`, `p_R`, `p_D` (see [`powers`](@ref))
 - mass fluxes, mol/d: `J_X`, `J_V`, `J_E`, `J_P`, `J_C`, `J_H`, `J_O`, `J_N`
@@ -146,7 +147,7 @@ function outputs(stage::AbstractLifeStage, state, par, environment, T, t; pressu
     molar_volume = Unitful.R * T / pressure       # ideal gas
     _, w_H2O, _, w_N = w_M # molar masses of CO₂, H₂O, O₂, N-waste
     return (;
-        t, state..., body_weights(state, par)..., p..., J...,
+        t, state..., L_w=state.L / par.del_M, body_weights(state, par)..., p..., J...,
         heat=uconvert(u"W", thermo.heat),
         free_energy_dissipation=uconvert(u"W", thermo.free_energy_dissipation),
         entropy_production=uconvert(u"W/K", thermo.entropy_production),

@@ -422,8 +422,10 @@ Ultimate() = Ultimate(nothing)
 
     Death([val])
 
-Death ends the last life stage of every lifecycle, at the mean life span.
-It is not declared in the `LifeCycle`.
+Death ends the last life stage of every lifecycle. It is not declared in the `LifeCycle`.
+
+Estimation predicts the mean life span. A simulation ends when survival falls to 0.5,
+the median life span, as in NicheMapR, in whichever stage that happens.
 """
 struct Death{T} <: AbstractTransition{T}
     val::T

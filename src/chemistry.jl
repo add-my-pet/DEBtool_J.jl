@@ -47,7 +47,7 @@ combustion_enthalpy(::Ureotelic) = 631890.0u"J/mol"
 combustion_enthalpy(::Uricotelic) = 384238.0u"J/mol"
 
 # Enthalpy of combustion and chemical potential of organic compounds, estimated
-# by linear regression on their elemental composition (as in NicheMapR's DEB.R).
+# by linear regression on their elemental composition.
 # Coefficients are J/mol per atom of C, H, O, N, per C-atom of the compound.
 const COMBUSTION_ENTHALPY_PER_ATOM = SVector(4.3284, 1.0994, -2.0915, -0.1510) .* 1e5u"J/mol"
 const CHEMICAL_POTENTIAL_PER_ATOM = SVector(4.3842, 0.9823, -1.8176, 0.0593) .* 1e5u"J/mol"
@@ -75,8 +75,7 @@ combustion_enthalpy(n_O::AbstractMatrix) = n_O' * COMBUSTION_ENTHALPY_PER_ATOM
 
 `chemical_potential` estimates the chemical potential (J/mol) of an organic compound
 from its chemical indices `n = [n_C, n_H, n_O, n_N]`. `hydrogen_index` inverts this,
-giving the `n_H` consistent with a stated chemical potential `mu`, as NicheMapR's
-DEB.R does by default before computing heat.
+giving the `n_H` consistent with a stated chemical potential `mu`.
 """
 chemical_potential(n::AbstractVector) = sum(CHEMICAL_POTENTIAL_PER_ATOM .* n)
 function hydrogen_index(n::AbstractVector, mu)

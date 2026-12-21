@@ -44,7 +44,7 @@ The ODEs are solved without units. Calling the solution returns states as nested
 
 ```julia
 result = simulate(Simulator(; tspan=(0.0, 3000.0)), mbe)
-result(100.0)                   # (; metabolism=(; E, L, E_H, E_R, s_M), behavior, environment)
+result(100.0)                   # (; metabolism=(; E, L, E_H, E_R, s_M, q, h_A, S), behavior, environment)
 result(100.0u"d").metabolism.L  # times may also have units
 result(0.0:1.0:3000.0)          # a `Vector` of states
 ```
@@ -55,6 +55,7 @@ result(0.0:1.0:3000.0)          # a `Vector` of states
 - [`states`](@ref)`(result)`: the states at those times, with units.
 - [`stage_at`](@ref)`(result, t)`: the life stage at time `t`.
 - [`transition_times`](@ref)`(result)`: the transitions reached, with their times.
+- [`time_of_death`](@ref)`(result)`: when survival fell to 0.5, or `nothing`.
 
 # Fields
 
@@ -81,7 +82,10 @@ _strip_time(result::DEBSolution, t::Unitful.Time) = ustrip(time_units(result), t
 function _stage_index(result::DEBSolution, t)
     i = findfirst(sol -> t <= last(sol.t), result.solutions)
     if isnothing(i) || t < first(first(result.solutions).t)
-        throw(DomainError(t, "outside the simulated time span"))
+        death = time_of_death(result)
+        message = isnothing(death) ? "outside the simulated time span" :
+            "outside the simulated time span: the animal died at $death"
+        throw(DomainError(t, message))
     end
     return i
 end
@@ -125,7 +129,20 @@ function transition_times(result::DEBSolution)
     reached = filter(collect(zip(result.ends, result.solutions))) do (_, sol)
         sol.retcode == SciMLBase.ReturnCode.Terminated
     end
-    return [tr => last(sol.t) * time_units(result) for (tr, sol) in reached]
+    return [_ending(result, tr, sol) => last(sol.t) * time_units(result) for (tr, sol) in reached]
+end
+# Death may end any stage
+_ending(result, tr, sol) = is_dead(Unscaled(), to_obj(result.reconstructor, last(sol.u)).metabolism) ? Death() : tr
+
+"""
+    time_of_death(result::DEBSolution)
+
+The time at which survival fell to 0.5, the median life span, ending the simulation,
+or `nothing` if the organism outlived the time span.
+"""
+function time_of_death(result::DEBSolution)
+    i = findfirst(((tr, _),) -> tr isa Death, transition_times(result))
+    return isnothing(i) ? nothing : last(transition_times(result)[i])
 end
 
 function Base.show(io::IO, ::MIME"text/plain", result::DEBSolution)
@@ -170,7 +187,8 @@ function _simulate_stages(s, scaling, sr, mbe, t, start, trans, sols, (stage, tr
     problem = ODEProblem{false}(sr, SVector(Flatten.flatten(state, AbstractFloat)), (t, last(tspan)), rebuild(stage, ode_parameters(scaling, mbe)))
     sol = solve(problem, solver; callback=CallbackSet(ends, callback), abstol, reltol, kw..., save_end=true)
     stop = to_obj(sr, last(sol.u))
-    next = _reached(sol.retcode, stage, transition, stage_start(scaling, stop.metabolism, last(sol.t)))
+    val = stage_start(scaling, stop.metabolism, last(sol.t))
+    next = is_dead(scaling, stop.metabolism) ? Death(val) : _reached(sol.retcode, stage, transition, val)
     return _simulate_next(next, s, scaling, sr, mbe, last(sol.t), stop, trans, (sols..., sol), rest...; callback, kw...)
 end
 # Only the transition callback terminates normally, any other stop means the transition is never reached
@@ -178,14 +196,17 @@ _reached(retcode, stage, transition, val) =
     retcode == SciMLBase.ReturnCode.Terminated ? rebuild(transition, val) : Unreachable(stage, transition)
 _simulate_next(next, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw...) =
     _simulate_stages(s, scaling, sr, mbe, t, start, Transitions((values(trans)..., next)), sols, rest...; kw...)
-# Nothing after an unreachable transition is solved
+# Nothing after an unreachable transition or death is solved
 _simulate_next(u::Unreachable, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw...) = (; sols, transition=u)
+_simulate_next(d::Death, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw...) = (; sols, transition=d)
 # The ODE sees only the environment, behavior and the parameters of the rates, not the animal,
 # so each stage compiles once for all species
-ode_parameters(s::AbstractScaling, mbe) = (; mbe.behavior, mbe.environment, par=rate_parameters(s, mbe.par))
+ode_parameters(s::Scaled, mbe) = (; mbe.behavior, mbe.environment, par=rate_parameters(s, mbe.par))
+ode_parameters(s::Unscaled, mbe) = (; mbe.behavior, mbe.environment,
+    aging_start=aging_start(lifecycle(mbe.metabolism)), par=rate_parameters(s, mbe.par))
 rate_parameters(::Scaled, par) = (; par.g, par.k, par.l_T, s_F=foetal_supply(par))
 rate_parameters(::Unscaled, par) =
-    (; par.p_Am, par.v, par.p_M, par.k_J, par.κ, par.κ_G, par.E_G, par.E_m, par.g, par.L_m, s_F=foetal_supply(par))
+    (; par.p_Am, par.v, par.p_M, par.k_J, par.κ, par.κ_G, par.E_G, par.E_m, par.g, par.L_m, par.h_a, par.s_G, s_F=foetal_supply(par))
 # The stage is the ODE parameter. It holds no dual numbers, so SciMLBase need not search its type for them.
 SciMLBase.anyeltypedual(::AbstractLifeStage, ::Type{Val{counter}}) where counter = Any
 

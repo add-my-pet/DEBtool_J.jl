@@ -38,7 +38,7 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     hep_animal, hex_animal, hax_animal
 
 export estimate, simulate, Unreachable
-export DEBSolution, times, states, stage_at, transition_times
+export DEBSolution, times, states, stage_at, transition_times, time_of_death
 export outputs, powers, mass_fluxes, body_weights, thermodynamics
 export AbstractNitrogenWaste, Ammonoletic, Ureotelic, Uricotelic
 
