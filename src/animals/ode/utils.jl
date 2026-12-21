@@ -83,10 +83,3 @@ The default time span is unbounded, for simulations that end at a transition.
 end
 # The same solver settings, for a simulation that ends at a transition
 until_transition(s::Simulator) = Simulator(; s.solver, s.abstol, s.reltol)
-
-function combine_sols!(sol1::SciMLBase.ODESolution, sols...)
-    append!(sol1.u, map(s -> s.u, sols)...)
-    append!(sol1.t, map(s -> s.t, sols)...)
-    append!(sol1.interp.ks, map(s -> s.interp.ks, sols)...)
-    return sol1
-end

@@ -18,13 +18,52 @@ function scaled_powers(stage::AbstractLifeStage, state, par)
     mobilization = u_E * (g * s_M / l - ρ)
     somatic = κ * l^2 * (l + s_M * l_T)
     maturity = k * (1 - κ) * v_H # scaled maturity v_H includes the 1 / (1 - κ)
-    growth = max(zero(somatic), κ * mobilization - somatic)
-    reproduction = max(zero(maturity), (1 - κ) * mobilization - maturity)
-    # Only reproduction fixed in eggs is not dissipated
-    dissipation = somatic + maturity + (1 - to_reproduction(stage, κ_R)) * reproduction
-    # Flux into the reproduction buffer, zero while maturing
-    buffer = to_reproduction(stage, reproduction)
-    return (; assimilation, mobilization, somatic, maturity, growth, reproduction, dissipation, buffer)
+    p = allocated_powers(stage, mobilization, somatic, maturity, κ, κ_R, nonnegative)
+    return (; assimilation, mobilization, somatic, maturity,
+        growth=p.p_G, reproduction=p.p_R, dissipation=p.p_D, buffer=p.p_buffer)
+end
+
+"""
+    allocated_powers(stage, p_C, p_S, p_J, κ, κ_R, [bound])
+
+Where mobilised reserve `p_C` goes, net of somatic and maturity maintenance `p_S` and `p_J`,
+in the units of the powers given:
+
+- `p_G`: growth, `κ p_C - p_S`
+- `p_R`: maturation or reproduction, `(1 - κ) p_C - p_J`
+- `p_D`: dissipation, `p_S + p_J + p_R` while maturing, `p_S + p_J + (1 - κ_R) p_R`
+    once reproducing, as only reproduction fixed in eggs is not dissipated
+- `p_buffer`: the flux into the reproduction buffer, zero while maturing
+
+`bound` is applied to `p_G` and `p_R`: [`nonnegative`](@ref) as MATLAB `scaled_power`,
+or by default none, as in the ODE.
+"""
+function allocated_powers(stage::AbstractLifeStage, p_C, p_S, p_J, κ, κ_R, bound=identity)
+    p_G = bound(κ * p_C - p_S)
+    p_R = bound((1 - κ) * p_C - p_J)
+    p_D = p_S + p_J + (1 - to_reproduction(stage, κ_R)) * p_R
+    return (; p_G, p_R, p_D, p_buffer=to_reproduction(stage, p_R))
+end
+nonnegative(x) = max(zero(x), x)
+
+"""
+    mass_fluxes(powers, par)
+
+Organic and mineral fluxes (mol/d) from the powers `p_A`, `p_D` and `p_G`
+(Kooijman 2010, Chapter 4). Negative fluxes are uptake, positive are production.
+
+- organic, `eta_O * [p_A, p_D, p_G]`:
+    `J_X` food, `J_V` structure, `J_E` reserve, `J_P` faeces
+- mineral, `-(n_M \\ n_O) * [J_X, J_V, J_E, J_P]`:
+    `J_C` CO₂, `J_H` H₂O, `J_O` O₂, `J_N` N-waste
+
+A foetus has no food, so `p_A` is zero and `J_E` is the reserve taken from the mother.
+"""
+function mass_fluxes(p, par)
+    (; eta_O, n_O, n_M) = par
+    J_X, J_V, J_E, J_P = J_organic = eta_O * SVector(p.p_A, p.p_D, p.p_G)
+    J_C, J_H, J_O, J_N = -(n_M \ n_O) * J_organic
+    return (; J_X, J_V, J_E, J_P, J_C, J_H, J_O, J_N)
 end
 
 """
@@ -52,7 +91,7 @@ function _at_scaled_state(f, e, o, pars, transitions, condition, previous, stage
         (; sols, states) = simulate(e.simulator, s, mbe, transitions, state, previous.val.τ, (stage => transition,);
             callback=CallbackSet(condition_callback(condition, state), steady_callback()), save_everystep=false, save_start=false)
         sol = last(sols)
-        return _observe(f, stage, observed_at(sol.retcode, condition, stage, last(last(states)), last(sol.t)))
+        return _observe(f, stage, observed_at(sol.retcode, condition, stage, last(last(states)).metabolism, last(sol.t)))
     else
         return _at_scaled_state(f, e, o, pars, transitions, condition, transition, Base.tail(stages), Base.tail(trans))
     end
@@ -84,19 +123,10 @@ at_length(f, e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions,
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"
 const O2_MOLAR_MASS = 31.998u"g/mol"
 
-"""
-    mineral_fluxes(powers, par, TC)
-
-Mineral fluxes (CO2, H2O, O2, NH3) in mol/d from scaled `powers`,
-using the mass-power couplers `eta_O` and conservation of chemical elements.
-Consumed minerals have negative fluxes.
-"""
-function mineral_fluxes(powers, par, TC)
-    (; p_Am, L_m, eta_O, n_O, n_M) = par
-    p_ref = TC * p_Am * L_m^2 # J/d, maximum assimilation power at maximum size
-    p_ADG = SVector(powers.assimilation, powers.dissipation, powers.growth) .* p_ref
-    J_organic = eta_O * p_ADG # mol/d, fluxes of food, structure, reserve and faeces
-    return -(n_M \ n_O) * J_organic
+# Scaled powers in J/d, at temperature correction `TC`
+function unscaled_powers(powers, par, TC)
+    p_ref = TC * par.p_Am * par.L_m^2 # J/d, maximum assimilation power at maximum size
+    return (; p_A=powers.assimilation * p_ref, p_D=powers.dissipation * p_ref, p_G=powers.growth * p_ref)
 end
 
 """
@@ -106,7 +136,7 @@ O2 consumed per time from scaled `powers`, at temperature correction `TC`.
 Returned in `units`, as a volume of gas, an amount or a mass of O2, or ml/h by default.
 """
 oxygen_consumption(powers, par, TC, units=u"ml/hr") =
-    _oxygen_units(-mineral_fluxes(powers, par, TC)[3], units)
+    _oxygen_units(-mass_fluxes(unscaled_powers(powers, par, TC), par).J_O, units)
 _oxygen_units(J_O, x::Unitful.Quantity) = _oxygen_units(J_O, Unitful.unit(x))
 _oxygen_units(J_O, units::AbstractArray) = _oxygen_units(J_O, first(units))
 _oxygen_units(J_O, ::Nothing) = _oxygen_units(J_O, u"ml/hr")

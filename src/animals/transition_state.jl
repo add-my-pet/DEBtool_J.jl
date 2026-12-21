@@ -175,7 +175,7 @@ function observe_after(f, e::AbstractEstimator, ::Type{X}, o::DEBAnimal, pars, t
         map(Pair, stages, ends); saveat=later, save_start=false, tstops)
     # A transition that ends a stage before the last data starts the next stage
     for (stage, sol, stage_states) in zip(stages, sols, states), (τ, state) in zip(sol.t, stage_states)
-        out[τs .== τ] .= Ref(f(stage, state))
+        out[τs .== τ] .= Ref(f(stage, state.metabolism))
     end
     # The element type of the observations alone, when every age is reached
     return map(identity, out)
@@ -279,6 +279,8 @@ end
 const WET_WEIGHT_DENSITY = 1.0u"g/cm^3"
 # Wet weight of structure with reserve at scaled density f
 wet_weight(L, f, ω) = WET_WEIGHT_DENSITY * L^3 * (oneunit(f) + f * ω)
+# Wet weight of reserve energy `E`: its dry mass as a volume at the reserve density d_E
+reserve_wet_weight(E, par) = WET_WEIGHT_DENSITY * E * par.w_E / par.mu_E / par.d_E
 
 """
     wet_weight(stage, state, pars)
@@ -287,11 +289,11 @@ Wet weight of structure, reserve and the reproduction buffer that `stage` keeps,
 from a scaled ODE `state`.
 """
 function wet_weight(stage::AbstractLifeStage, state, pars)
-    (; g, κ, E_m, L_m, w_E, mu_E, d_E, ω) = pars
+    (; g, κ, E_m, L_m, ω) = pars
     body = wet_weight(state.l * L_m, reserve_density(Scaled(), state, g), ω)
     # Buffer energy, as the scaled buffer v_R is scaled as maturity
     E_R = kept_buffer(allocation(stage), state.v_R) * (1 - κ) * g * E_m * L_m^3
-    return body + WET_WEIGHT_DENSITY * E_R * w_E / mu_E / d_E
+    return body + reserve_wet_weight(E_R, pars)
 end
 # Stages that reproduce without a threshold release their buffer as eggs,
 # other stages keep it, e.g. a larva until pupation and the pupa it becomes
