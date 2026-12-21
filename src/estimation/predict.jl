@@ -28,12 +28,7 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
             period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc) + period_delay(x, model, par)
         end,
         # Only calculate reproduction when needed
-        reproduction = if isnothing(data.reproduction)
-            nothing
-        else
-            par_r, trans_r = at(data.reproduction)
-            compute_reproduction_rate(e, model, par_r, trans_r) * data_tempcorr(data.reproduction, tr, par, tc)
-        end,
+        reproduction = isnothing(data.reproduction) ? nothing : predict_reproduction(data.reproduction, e, model, par, at, tr, tc),
         variate = if isnothing(data.variate)
             nothing
         else
@@ -46,6 +41,13 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
     # Unreachable transitions give NaN predictions
     info = all(x -> all(isfinite, x), Flatten.flatten(predictions, Union{Number,AbstractArray}))
     return (; predictions, info)
+end
+
+# Reproduction rates, each under its own conditions
+predict_reproduction(xs::Tuple, e, model, par, at, tr, tc) = map(x -> predict_reproduction(x, e, model, par, at, tr, tc), xs)
+function predict_reproduction(x, e, model, par, at, tr, tc)
+    par_x, trans_x = at(x)
+    return compute_reproduction_rate(e, model, par_x, trans_x) * data_tempcorr(x, tr, par, tc)
 end
 
 # `offset` is added after temperature correction, e.g. the development delay
