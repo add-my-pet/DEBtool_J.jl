@@ -9,10 +9,11 @@ end
 _nested_state(metabolism, behavior, environment) = (; metabolism, behavior, environment)
 # An egg that never reaches birth has no state
 _nested_state(u::Unreachable, behavior, environment) = u
-initialise_state(o::DEBAnimal, simulator, mbe::MetabolismBehaviorEnvironment) = _with_reproduction(
-    initial_state(Unscaled(), first_stage(lifecycle(o)), until_transition(simulator), o, mbe.par), reproduction(o), mbe.par)
-_with_reproduction(state::NamedTuple, reproduction, par) = (; state..., reproduction_state(reproduction, par)...)
-_with_reproduction(u::Unreachable, reproduction, par) = u
+initialise_state(o::DEBAnimal, simulator, mbe::MetabolismBehaviorEnvironment) = _with_components(
+    initial_state(Unscaled(), first_stage(lifecycle(o)), until_transition(simulator), o, mbe.par), o, mbe.par)
+_with_components(state::NamedTuple, o, par) = (; state..., reproduction_state(reproduction(o), par)...,
+    stomach_state(stomach(o))..., starvation_state(starvation(o), state.L)...)
+_with_components(u::Unreachable, o, par) = u
 initialise_state(::AbstractBehavior, simulator, ::MetabolismBehaviorEnvironment) = (;)
 initialise_state(::AbstractEnvironment, simulator, ::MetabolismBehaviorEnvironment) = (;)
 
@@ -43,7 +44,7 @@ function rates(::AbstractScaling, state, stage::AbstractLifeStage, b::NullBehavi
     # By default we just return the temperature correction and functional response
     state = (;)
     tempcorrection = getattime(mbe.environment, :tempcorrection, t) # c, temperature at t
-    food = getattime(mbe.environment, :food, t) # -, scaled functional response at t
+    food = functional_response(food_model(mbe.components), getattime(mbe.environment, :food, t), mbe.par) # -, scaled functional response at t
     breeding = breeding_signal(mbe.environment, t)
     inner_environment = ConstantEnvironment(; tempcorrection, food, breeding)
     return state, inner_environment
@@ -59,18 +60,20 @@ rates(::AbstractScaling, state, b::AbstractEnvironment, t) = state
 # κ_G  -, growth efficiency
 # E_G    J/cm^3, volume-specific costs of structure
 function rates(::Unscaled, state, stage::AbstractLifeStage, me, t)
-    (; environment, par, aging_start, reproduction) = me
-    (; κ) = par
-    (; p_A, p_C, p_J, r) = stage_powers(stage, state, par, environment, t)
+    (; environment, par, aging_start, components) = me
+    p, d_stomach = metabolic_powers(components, stage, state, par, environment, t)
+    (; p_A, p_C, r) = p
     dE = p_A - p_C # J/d, change in reserve
     dL = r * state.L / 3 # cm/d, change in length
     ds_M = d_acceleration(morph(stage), state.s_M, r) # 1/d, change in acceleration
     # Maturity is fixed while reproducing, but is still maintained
-    dE_H = to_maturity(stage, (1 - κ) * p_C - p_J) # J/d, change in maturity
-    p_R = to_reproduction(stage, (1 - κ) * p_C - p_J) # J/d, flux to reproduction buffer
-    dE_R, offspring = reproduction_rates(reproduction, stage, state, p_R, par, environment, t)
+    dE_H = to_maturity(stage, p.p_R) - p.rejuvenation # J/d, change in maturity
+    p_R = to_reproduction(stage, p.p_R) # J/d, flux to reproduction buffer
+    dE_R, offspring = reproduction_rates(reproduction(components), stage, state, p_R, par, environment, t)
+    dE_R, offspring = draw_buffers(dE_R, offspring, p, par)
     aging = aging_rates(aging_start, stage, state, p_C, r, par, environment, t)
-    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M, aging..., offspring...)
+    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M, aging..., offspring..., d_stomach...,
+        starvation_rates(state, state, dL)...)
 end
 
 # When ageing starts, from the life cycle
@@ -172,12 +175,16 @@ function event_callback(s::AbstractScaling, stage, tr::AbstractTransition, mbe::
         end_callback(s, stage, tr, mbe.par, trans, start, template),
         death_callback(s, template),
         reproduction_callback(s, reproduction(mbe.metabolism), stage, mbe.par, template),
+        starvation_callback(s, starvation(mbe.metabolism), stage, mbe.par, template),
     )
 end
-# Offspring are only simulated without scaling
+# Offspring and starvation are only simulated without scaling
 reproduction_callback(::Scaled, reproduction, stage, par, template) = CallbackSet()
 reproduction_callback(::Unscaled, reproduction, stage, par, template) =
     reproduction_callback(reproduction, stage, par, template)
+starvation_callback(::Scaled, starvation, stage, par, template) = CallbackSet()
+starvation_callback(::Unscaled, starvation, stage, par, template) =
+    starvation_callback(starvation, stage, par, template)
 event_callback(stage, tr::AbstractTransition, ::AbstractEnvironment, template) = CallbackSet()
 event_callback(stage, tr::AbstractTransition, ::AbstractBehavior, template) = CallbackSet()
 

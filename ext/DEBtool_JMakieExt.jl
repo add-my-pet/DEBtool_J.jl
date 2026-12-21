@@ -111,6 +111,7 @@ _powers_axis(position, xlabel) =
 const WEIGHT_LAYERS = (
     W_V=("structure W_V", :darkgreen), W_E=("reserve W_E", :grey70),
     W_R=("reproduction buffer W_R", :pink), offspring_W_w=("retained offspring", :orchid),
+    W_s=("stomach contents W_s", :sienna),
 )
 _weight_names(output) = filter(name -> hasproperty(output, name), keys(WEIGHT_LAYERS))
 
@@ -134,6 +135,10 @@ const OUTPUT_TITLES = Dict(
     :E_R => "reproduction buffer E_R",
     :p_D => "dissipation p_D", :reproduction_overhead => "reproduction overhead (1 - κ_R) p_R",
     :N => "offspring released N", :n_e => "offspring retained n_e", :E_B => "batch E_B",
+    :E_s => "stomach energy E_s", :gut_fullness => "gut fullness",
+    :W_s => "stomach contents W_s", :body_water => "body water",
+    :water_gain => "water gain: food and metabolic, less faeces and N-waste",
+    :p_X => "ingestion p_X", :p_W => "buffer draw p_W", :unpaid_maintenance => "maintenance paid by structure",
 )
 _title(name::Symbol) = startswith(string(name), "offspring_") ?
     "retained offspring " * _title(Symbol(chopprefix(string(name), "offspring_"))) :

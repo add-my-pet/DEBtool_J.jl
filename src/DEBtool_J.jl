@@ -39,13 +39,17 @@ export Oviparity, InternalDevelopment, EggRetention, Ovoviviparity, Viviparity, 
 export MaternalReserveDensity, FoodReserveDensity, FixedEggEnergy
 export BufferTrigger, ExternalTrigger
 export egg_energy, reproductive_energy, ovulate, update_state!
+export ScaledFood, FoodDensity, NoStomach, Stomach, NoCrowding, ReproductiveCrowding
+export NoGape, Gape, Prey, can_ingest, ingest, gape_width
+export NoStarvationRule, BufferFirst, Shrink, StarvationDeath, ReproductionFirst, BatchFirst
+export functional_response, stomach_capacity, metabolic_powers
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
 
 export estimate, simulate, Unreachable
 export DEBSolution, times, states, stage_at, transition_times, time_of_death
-export outputs, powers, mass_fluxes, body_weights, thermodynamics
+export outputs, powers, mass_fluxes, body_weights, water_fluxes, thermodynamics
 export plot_powers, plot_weights, plot_outputs, plot_powers!, plot_weights!, plot_output!
 export AbstractNitrogenWaste, Ammonoletic, Ureotelic, Uricotelic
 
@@ -67,6 +71,7 @@ include("estimation/forcing.jl")
 # TODO rethink how estimation/simulation are separated in animals folder
 include("animals/lifestages.jl")
 include("animals/spawning.jl")
+include("animals/feeding.jl")
 include("animals/modes.jl")
 include("animals/ode/utils.jl")
 include("animals/transition_state.jl")
