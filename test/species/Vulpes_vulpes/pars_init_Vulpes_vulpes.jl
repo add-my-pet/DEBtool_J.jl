@@ -28,7 +28,7 @@ par = (;
     t_0=Param(36.0855; units=u"d", label="time at start development"), 
     # other parameters 
     del_M=Param(0.11173; units=nothing, label="shape coefficient"), 
-    f=Const(1; units=nothing, label="scaled functional response for 0-var data"), 
+    f=Const(1.0; units=nothing, label="scaled functional response for 0-var data"), 
     # TODO these are not actually used - need to link them to the data they are not parameters
     f_tW=Const(1; units=nothing, label="scaled functional response for tW data"), 
     t_0W=Param(-4.0959; units=u"d", label="time at birth in tL and tW data"), 

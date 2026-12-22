@@ -53,7 +53,7 @@ function _simulate_stages(s, scaling, sr, mbe, t, start, trans, sols, (stage, tr
     state = merge(start, (; metabolism=stage_entry(scaling, stage, start.metabolism, par)))
     ends = event_callback(scaling, stage, transition, mbe, trans, stage_start(scaling, start.metabolism, t), state)
     # The stage defines the rates, the transition ends the stage
-    problem = ODEProblem{false}(sr, SVector(Flatten.flatten(state, AbstractFloat)), (t, last(tspan)), rebuild(stage, mbe))
+    problem = ODEProblem{false}(sr, SVector(Flatten.flatten(state, AbstractFloat)), (t, last(tspan)), rebuild(stage, ode_parameters(scaling, mbe)))
     sol = solve(problem, solver; callback=CallbackSet(ends, callback), abstol, reltol, kw..., save_end=true)
     stop = to_obj(sr, last(sol.u))
     next = _reached(sol.retcode, stage, transition, stage_start(scaling, stop.metabolism, last(sol.t)))
@@ -66,6 +66,14 @@ _simulate_next(next, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw...)
     _simulate_stages(s, scaling, sr, mbe, t, start, Transitions((values(trans)..., next)), sols, rest...; kw...)
 # Nothing after an unreachable transition is solved
 _simulate_next(u::Unreachable, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw...) = (; sols, transition=u)
+# The ODE sees only the environment, behavior and the parameters of the rates, not the animal,
+# so each stage compiles once for all species
+ode_parameters(s::AbstractScaling, mbe) = (; mbe.behavior, mbe.environment, par=rate_parameters(s, mbe.par))
+rate_parameters(::Scaled, par) = (; par.g, par.k, par.l_T, s_F=foetal_supply(par))
+rate_parameters(::Unscaled, par) =
+    (; par.p_Am, par.v, par.p_M, par.k_J, par.κ, par.κ_G, par.E_G, par.E_m, par.g, par.L_m, s_F=foetal_supply(par))
+# The stage is the ODE parameter. It holds no dual numbers, so SciMLBase need not search its type for them.
+SciMLBase.anyeltypedual(::AbstractLifeStage, ::Type{Val{counter}}) where counter = Any
 
 # Transitions are solved until they are reached, at equilibrium, or the end of time
 const TRANSITION_SIMULATOR = Simulator(; tspan=(0.0, 1e20))

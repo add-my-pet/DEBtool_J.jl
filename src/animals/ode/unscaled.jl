@@ -42,15 +42,14 @@ end
 
 # Integrate environment, behavior and metabolism
 function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)
-    mbe = stage.val
-    (; metabolism, behavior, environment) = mbe
+    p = stage.val
+    (; behavior, environment, par) = p
     # The life stage does not influence the environment
     environment = rates(s, state.environment, environment, t)
     # Life stage and environment both influence behavior
-    behavior, inner_environment = rates(s, state.behavior, rebuild(stage, nothing), behavior, mbe, t)
+    behavior, inner_environment = rates(s, state.behavior, rebuild(stage, nothing), behavior, p, t)
     # Metabolism responds to post-behavioral experience of the environment
-    me = MetabolismEnvironment(metabolism, inner_environment, mbe.par)
-    metabolism = rates(s, state.metabolism, rebuild(stage, nothing), metabolism, me, t)
+    metabolism = rates(s, state.metabolism, rebuild(stage, nothing), (; environment=inner_environment, par), t)
     return (; metabolism, behavior, environment)
 end
 function rates(::AbstractScaling, state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
@@ -72,7 +71,7 @@ rates(::AbstractScaling, state, b::AbstractEnvironment, t) = state
 # κ    -, fraction allocated to growth + som maint
 # κ_G  -, growth efficiency
 # E_G    J/cm^3, volume-specific costs of structure
-function rates(::Unscaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
+function rates(::Unscaled, state, stage::AbstractLifeStage, me, t)
     (; environment, par) = me
     (; p_Am, v, p_M, k_J, κ, κ_G, E_G) = par
     (; E, L, E_H) = state
@@ -97,7 +96,7 @@ function rates(::Unscaled, state, stage::AbstractLifeStage, metabolism::DEBAnima
     return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
 end
 # A foetus grows with reserve density held at its maximum by the mother
-function rates(::Unscaled, state, stage::Foetus, metabolism::DEBAnimal, me, t)
+function rates(::Unscaled, state, stage::Foetus, me, t)
     (; environment, par) = me
     (; v, p_M, k_J, κ, E_G, E_m, g, L_m) = par
     (; L, E_H) = state

@@ -15,17 +15,6 @@ function rebuild(mbe::MetabolismBehaviorEnvironment;
     MetabolismBehaviorEnvironment(metabolism, behavior, environment, par)
 end
 
-@kwdef struct MetabolismEnvironment{M,E,P}
-    metabolism::M 
-    environment::E = ConstantEnvironment()
-    par::P
-end
-function rebuild(mbe::MetabolismEnvironment; 
-    model=mbe.metabolism, environment=mbe.environment, par=mbe.par
-)
-    MetabolismBehaviorEnvironment(metabolism, environment, par)
-end
-
 """
     StateReconstructor(f, template)
 

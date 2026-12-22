@@ -19,7 +19,7 @@ end
 reserve_density(::Scaled, state, g) = g * state.u_E / state.l^3
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
-function rates(::Scaled, state, stage::Foetus, metabolism::DEBAnimal, me, τ) # τ: scaled time since start development
+function rates(::Scaled, state, stage::Foetus, me, τ) # τ: scaled time since start development
     (; environment, par) = me
     (; v_H, l) = state
     (; g, k) = par
@@ -30,7 +30,7 @@ function rates(::Scaled, state, stage::Foetus, metabolism::DEBAnimal, me, τ) # 
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
     return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R))
 end
-function rates(::Scaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, τ)
+function rates(::Scaled, state, stage::AbstractLifeStage, me, τ)
     (; environment, par) = me
     (; g, k, l_T) = par
     (; v_H, u_E, l) = state

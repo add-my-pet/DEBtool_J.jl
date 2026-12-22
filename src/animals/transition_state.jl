@@ -29,24 +29,24 @@ _transition_name(t) = string(nameof(typeof(t)))
 ###############################################################################################################
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
+# `Base.afoldl` is unrolled rather than recursive, so the growing tuple of states stays inferred
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
     (fertilization, stage) = first(values(lifecycle))
-    init = (compute_transition_state(fertilization, stage, pars),)
-    return _fold_transitions(e, o, pars, init, stage, Base.tail(values(lifecycle))...)
+    init = ((compute_transition_state(fertilization, stage, pars),), stage)
+    # The last stage ends with death
+    pairs = (Base.tail(values(lifecycle))..., Death() => nothing)
+    return _transitions(Base.afoldl((acc, pair) -> _fold_step(acc, pair, e, o, pars), init, pairs...))
 end
-function _fold_transitions(e, o, pars, states, stage, (transition, next), rest...)
+function _fold_step((states, stage)::Tuple, (transition, next), e, o, pars)
     s = compute_transition_state(stage, transition, e, o, pars, Transitions(states), last(states))
-    return _fold_next(s, e, o, pars, states, next, rest...)
+    return _fold_next(s, states, next)
 end
-# The last stage ends with death
-function _fold_transitions(e, o, pars, states, stage)
-    death = compute_transition_state(stage, Death(), e, o, pars, Transitions(states), last(states))
-    return _fold_next(death, e, o, pars, states)
-end
-_fold_next(s, e, o, pars, states, next, rest...) = _fold_transitions(e, o, pars, (states..., s), next, rest...)
-_fold_next(s, e, o, pars, states) = Transitions((states..., s))
 # Nothing after an unreachable transition is computed
-_fold_next(u::Unreachable, args...) = u
+_fold_step(u::Unreachable, pair, e, o, pars) = u
+_fold_next(s, states, next) = ((states..., s), next)
+_fold_next(u::Unreachable, states, next) = u
+_transitions((states, _)::Tuple) = Transitions(states)
+_transitions(u::Unreachable) = u
 # The state at fertilization, from the stage it starts
 compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
     Fertilization((; state=initial_state(Scaled(), stage, pars), τ=0.0))
