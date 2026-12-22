@@ -110,8 +110,8 @@ ssj_animal(;
     lifecycle=LifeCycle(
         Fertilization() => Embryo(),
         Birth() => Larva(),
-        Onset{Metamorphosis}() => Metamorphosis{Isomorph,NoFeeding}(),
-        Completion{Metamorphosis}() => Juvenile(),
+        Onset{Shrinking}() => Larva{Isomorph,NoFeeding}(),
+        Metamorphosis{FixedDuration}() => Juvenile(),
         Puberty() => Adult(),
     ),
     kw...
@@ -128,7 +128,7 @@ abj_animal(;
     lifecycle=LifeCycle(
         Fertilization() => Embryo(),
         Birth() => Juvenile{V1Morph,Feeding}(),
-        Completion{V1Morph}() => Juvenile{Accelerated{Isomorph},Feeding}(),
+        Metamorphosis() => Juvenile{Accelerated{Isomorph},Feeding}(),
         Puberty() => Adult{Accelerated{Isomorph},Feeding}(),
     ),
     kw...
@@ -146,7 +146,7 @@ asj_animal(;
         Fertilization() => Embryo(),
         Birth() => Juvenile(),
         Onset{V1Morph}() => Juvenile{V1Morph,Feeding}(),
-        Completion{V1Morph}() => Juvenile{Accelerated{Isomorph},Feeding}(),
+        Metamorphosis() => Juvenile{Accelerated{Isomorph},Feeding}(),
         Puberty() => Adult{Accelerated{Isomorph},Feeding}(),
     ),
     kw...

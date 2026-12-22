@@ -225,31 +225,29 @@ end
     Larva <: AbstractLifeStageOptionalFeeding
     Larva{Morph,Feeding}([val])
 
-Larval life stage after `Birth`, ending in metamorphosis. Either instantaneous
-at `Completion{Larva}`, at maturity level `E_Hj`, e.g. a tadpole:
+Larval life stage after `Birth`, ending at `Metamorphosis` at maturity level `E_Hj`, e.g. a tadpole:
 
 ```julia
-Birth() => Larva(), Completion{Larva}() => Juvenile(), Puberty() => Adult()
+Birth() => Larva(), Metamorphosis() => Juvenile(), Puberty() => Adult()
 ```
 
-or at the `Onset` of a `Metamorphosis` stage, e.g. a leptocephalus:
+or after a fixed duration of shrinking without feeding, e.g. a leptocephalus:
 
 ```julia
-Onset{Metamorphosis}() => Metamorphosis{Isomorph,NoFeeding}(), Completion{Metamorphosis}() => Juvenile()
+Birth() => Larva(), Onset{Shrinking}() => Larva{Isomorph,NoFeeding}(),
+Metamorphosis{FixedDuration}() => Juvenile(), Puberty() => Adult()
 ```
 """
 struct Larva{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
     val::T
 end
 """
-    Metamorphosis <: AbstractLifeStageOptionalFeeding
-    Metamorphosis{Morph,Feeding}([val])
+    Shrinking
 
-A period of metamorphosis of fixed duration, e.g. in leptocephalus larvae.
+Shrinking of a larva that stops feeding before `Metamorphosis`,
+started by `Onset{Shrinking}()` at maturity level `E_Hs`.
 """
-struct Metamorphosis{M,F,T} <: AbstractLifeStageOptionalFeeding{M,F,T}
-    val::T
-end
+struct Shrinking end
 """
     Instar{N,Morph,Allocation} <: AbstractLifeStageFeeding
     Instar{N,Morph,Allocation}([val])
@@ -372,27 +370,37 @@ end
     Onset{X}([val])
 
 Transition at the onset of `X`, a life stage or morph type,
-e.g. `Onset{Metamorphosis}()` or `Onset{V1Morph}()`.
+e.g. `Onset{Shrinking}()` or `Onset{V1Morph}()`.
 """
+# TODO: `Onset` is not a great abstraction, a wrapper keyed by a marker type.
+# Consider replacing it with named transitions.
 struct Onset{X,T} <: AbstractTransition{T}
     val::T
 end
 Onset{X}(val::T=nothing) where {X,T} = Onset{X,T}(val)
 ConstructionBase.constructorof(::Type{<:Onset{X}}) where X = Onset{X}
 
-"""
-    Completion{X} <: AbstractTransition
+# What ends a stage: a maturity level, a fixed duration, or a ratio of lengths at a moult
+struct MaturityLevel end
+struct FixedDuration end
+struct LengthRatio end
 
-    Completion{X}([val])
-
-Transition at the completion of `X`, a life stage or morph type,
-e.g. `Completion{Metamorphosis}()` or `Completion{V1Morph}()`.
 """
-struct Completion{X,T} <: AbstractTransition{T}
+    Metamorphosis{Trigger} <: AbstractTransition
+
+    Metamorphosis([val])
+    Metamorphosis{Trigger}([val])
+
+Metamorphosis to a `Juvenile`, ending a `Larva` stage or the acceleration of a `V1Morph`.
+`Trigger` is `MaturityLevel`, the default, at maturity level `E_Hj`,
+or `FixedDuration`, after `t_sj` of `Shrinking`.
+"""
+struct Metamorphosis{X,T} <: AbstractTransition{T}
     val::T
 end
-Completion{X}(val::T=nothing) where {X,T} = Completion{X,T}(val)
-ConstructionBase.constructorof(::Type{<:Completion{X}}) where X = Completion{X}
+Metamorphosis{X}(val::T=nothing) where {X,T} = Metamorphosis{X,T}(val)
+Metamorphosis(val=nothing) = Metamorphosis{MaturityLevel}(val)
+ConstructionBase.constructorof(::Type{<:Metamorphosis{X}}) where X = Metamorphosis{X}
 # What is this for...
 struct Maturity{T} <: AbstractTransition{T}
     val::T

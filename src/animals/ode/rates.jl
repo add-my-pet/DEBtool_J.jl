@@ -34,11 +34,10 @@ to_reproduction(::Reproducing, flux) = flux
 maturity_parameter(::Hatch) = :E_Hh
 maturity_parameter(::Birth) = :E_Hb
 maturity_parameter(::Onset{V1Morph}) = :E_Hs
-maturity_parameter(::Onset{Metamorphosis}) = :E_Hs
+maturity_parameter(::Onset{Shrinking}) = :E_Hs
 maturity_parameter(::Settlement) = :E_Hs
 maturity_parameter(::Weaning) = :E_Hx
-maturity_parameter(::Completion{V1Morph}) = :E_Hj
-maturity_parameter(::Completion{Larva}) = :E_Hj
+maturity_parameter(::Metamorphosis{MaturityLevel}) = :E_Hj
 maturity_parameter(::Puberty) = :E_Hp
 maturity_parameter(::Emergence) = :E_He
 # Transitions not at a maturity threshold, e.g. Death
@@ -46,8 +45,8 @@ maturity_parameter(::AbstractTransition) = nothing
 maturity_threshold(::Unscaled, tr, par) = getproperty(par, maturity_parameter(tr))
 maturity_threshold(::Scaled, tr, par) = scaled_maturity(maturity_threshold(Unscaled(), tr, par), par)
 
-# Duration of a metamorphosis stage
-stage_duration(::Metamorphosis, par) = par.t_sj
+# Duration of shrinking before metamorphosis
+transition_duration(::Metamorphosis{FixedDuration}, par) = par.t_sj
 
 # Ratio of squared lengths at the end and start of instar `N`, from the tuple of instar stress coefficients `s_n`
 moult_ratio(::Moult{N}, par) where N = par.s_n[N]
@@ -65,16 +64,13 @@ end
     end_trigger(stage, transition)
 
 What kind of threshold ends a life stage:
-a length ratio for moults, a duration for metamorphosis,
+a length ratio for moults, a duration for `Metamorphosis{FixedDuration}`,
 otherwise the allocation of the stage, `Maturing()` or `Reproducing()`.
 """
 end_trigger(stage, tr::Moult) = LengthRatio()
+end_trigger(stage, tr::Metamorphosis{FixedDuration}) = FixedDuration()
 end_trigger(stage, tr::AbstractTransition) = end_trigger(stage)
-end_trigger(stage::Metamorphosis) = FixedDuration()
 end_trigger(stage::AbstractLifeStage) = allocation(stage)
-
-struct LengthRatio end
-struct FixedDuration end
 
 """
     AbstractEndCondition
@@ -102,8 +98,10 @@ end_condition(s::AbstractScaling, stage, tr, par, trans, start) =
 # `start` holds the `state` and scaled time `τ` at the start of the stage
 end_condition(::Scaled, ::LengthRatio, stage, tr, par, trans, start) =
     LengthThreshold(start.state.l * sqrt(moult_ratio(tr, par)))
+# The duration is at T_ref, so it is temperature corrected with the scaled times.
+# Different to MATLAB, which adds `t_sj` to corrected ages without correcting it, a bug.
 end_condition(::Scaled, ::FixedDuration, stage, tr, par, trans, start) =
-    TimeThreshold(start.τ + stage_duration(stage, par) * par.k_M)
+    TimeThreshold(start.τ + transition_duration(tr, par) * par.k_M)
 end_condition(s::AbstractScaling, ::Maturing, stage, tr, par, trans, start) =
     MaturityThreshold(maturity_threshold(s, tr, par))
 end_condition(::Scaled, a::Reproducing, stage, tr, par, trans, start) =
@@ -112,9 +110,10 @@ end_condition(::Scaled, a::Reproducing, stage, tr, par, trans, start) =
 # `start` holds the `state` and time `t` at the start of the stage
 end_condition(::Unscaled, ::LengthRatio, stage, tr, par, trans, start) =
     LengthThreshold(start.state.L * sqrt(moult_ratio(tr, par)))
-# TODO: the duration is at T_ref, so should be in physiological time
+# Bug: the duration is at T_ref but is not temperature corrected here, as in MATLAB.
+# The scaled version corrects it.
 end_condition(::Unscaled, ::FixedDuration, stage, tr, par, trans, start) =
-    TimeThreshold(start.t + ustrip(u"d", stage_duration(stage, par)))
+    TimeThreshold(start.t + ustrip(u"d", transition_duration(tr, par)))
 function end_condition(::Unscaled, a::Reproducing, stage, tr, par, trans, start)
     (; κ, E_G, L_m) = par
     v_Rj = scaled_buffer_threshold(a, par, trans[Birth()].state.L / L_m)
