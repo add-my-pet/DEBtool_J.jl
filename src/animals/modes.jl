@@ -26,6 +26,7 @@ struct Consistent <: AbstractConvention end
 
 Reproduce MATLAB DEBtool add-my-pet predictions, including its inconsistencies:
 - male scaled maturities use the female `{p_Am}`.
+- males diverging at a shared transition start at the female scaled state, not rescaled to male `z`.
 """
 struct MatlabCompatible <: AbstractConvention end
 

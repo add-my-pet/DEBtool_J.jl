@@ -205,8 +205,11 @@ function male_parameters(c::AbstractConvention, par)
     ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
     L_m = v / k_M / g                # cm, max struct length
     male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), male_thresholds(par))
-    return merge(male, male_maturity_scale(c, male, par))
+    return merge(male, male_maturity_scale(c, male, par), male_state_scale(c, male, par))
 end
+# The ratio of female to male scaled lengths, for the state where males diverge
+male_state_scale(::Consistent, male, par) = (; state_scale=par.z / male.z)
+male_state_scale(::MatlabCompatible, male, par) = (; state_scale=one(par.z / male.z))
 
 # Males mature at the female thresholds unless they have their own, e.g. `E_Hpm` for `E_Hp`
 const MATURITY_THRESHOLDS = (:E_Hh, :E_Hb, :E_Hs, :E_Hx, :E_Hj, :E_Hp, :E_He)

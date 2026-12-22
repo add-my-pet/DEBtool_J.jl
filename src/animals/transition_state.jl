@@ -94,14 +94,14 @@ compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstim
 #  Unwrap Male transitions, and use male parameters
 function compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state)
     male_pars = merge(pars, pars.male)
-    male_state = rescale_to_male(state, pars.z / male_pars.z)
+    male_state = rescale_to_male(state, male_pars.state_scale)
     _as_male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
 end
 # A male from a shared birth starts at the rescaled female state, with reserve density
 # f z / z_m rather than f, so puberty has no closed form
 function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<:Puberty}, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Birth)
     male_pars = merge(pars, pars.male)
-    male_state = rescale_to_male(state, pars.z / male_pars.z)
+    male_state = rescale_to_male(state, male_pars.state_scale)
     s = Scaled()
     _as_male(merge_metrics(s, simulate_transition(e.simulator, s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
 end
@@ -115,7 +115,6 @@ _as_male(u::Unreachable) = Unreachable(u.stage, Male(u.transition))
 
 rescale_to_male(t::AbstractTransition, s) =
     rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))
-_rescale_state(::Nothing, s) = nothing
 # Lengths scale with s = z / z_m, energies with s^3
 _rescale_state(st::NamedTuple, s) =
     merge(st, (; v_H=st.v_H * s^3, u_E=st.u_E * s^3, l=st.l * s, v_R=st.v_R * s^3))
