@@ -48,10 +48,8 @@ ode_initial_state(stage::AbstractEmbryo, pars, transitions) =
     egg_scaled_state(stage, pars, transitions[Birth()].state.l)
 function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
-    # Nothing after an unreachable transition can be observed
-    isnan(previous.val.τ) && return _nan(f(stage, previous.val.state, previous.val.τ))
-    # The last stage, or a stage that never ends, contains everything after its start
-    if length(stages) == 1 || isnan(transition.val.τ) || reached(condition, transition.val)
+    # The last stage contains everything after its start
+    if length(stages) == 1 || reached(condition, transition.val)
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         start = scaled_stage_entry(stage, previous.val.state, pars)
@@ -75,6 +73,10 @@ observed_at_equilibrium(c::TimeThreshold) = (state, τ) -> (state, c.val)
 observed_at_equilibrium(c) = (state, τ) -> (_nan_state(state), oftype(τ, NaN))
 _nan(x::Number) = x * NaN
 _nan(x::NamedTuple) = map(_nan, x)
+# The state at a condition that is never reached
+_nan_state(st::NamedTuple) = map(_nan_state, st)
+_nan_state(x::Number) = x * NaN
+_nan_state(x) = x
 
 """
     scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l)

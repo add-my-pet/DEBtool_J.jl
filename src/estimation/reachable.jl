@@ -2,36 +2,30 @@
     check_reachable(e::AbstractEstimator, o::DEBAnimal, primary_par, data)
 
 Throw an error if the organism never reaches a transition or size that the data need,
-before estimating from parameters `primary_par`.
+before estimating from parameters `primary_par`. Transitions that are never reached,
+at the default food level or that of any data, throw [`Unreachable`](@ref).
 """
 function check_reachable(e::AbstractEstimator, o::DEBAnimal, primary_par, data::EstimationFields)
     pars = all_parameters(o, primary_par)
-    transition_state = compute_transition_state(e, o, pars)
+    transition_state = ensure_reached(compute_transition_state(e, o, pars))
     for k in fieldnames(EstimationFields)
         check_reachable(getfield(data, k), Female(), e, o, pars, transition_state)
     end
     return nothing
 end
-# Values without data kind, e.g. pseudo data, need nothing
+ensure_reached(transitions::Transitions) = transitions
+ensure_reached(u::Unreachable) = throw(u)
+
+# Values without conditions or sizes to check
 check_reachable(x, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) = nothing
 check_reachable(xs::Union{Tuple,NamedTuple,AbstractArray}, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     foreach(x -> check_reachable(x, sex, e, o, pars, transition_state), xs)
-# Data in general need the whole life cycle of their sex
-check_reachable(x::Data, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    foreach(t -> check_reached(t, sex), values(transition_state[sex]))
-# Data at a transition need only that transition
-check_reachable(x::AbstractTransition, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    check_reached(x, transition_state[sex][x], sex)
-check_reachable(x::Fertilization, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) = nothing
-# Data at the ultimate state need the start of the last stage
-check_reachable(x::Ultimate, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    check_reached(last_stage_start(transition_state[sex]), sex)
-check_reachable(x::DataContext, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
+check_reachable(x::Union{AbstractEvent,DataContext}, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, sex, e, o, pars, transition_state)
 # Transitions depend on food level
 function check_reachable(x::AtFood, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state)
     pars_f = merge(pars, (; x.f))
-    check_reachable(x.val, sex, e, o, pars_f, compute_transition_state(e, o, pars_f))
+    check_reachable(x.val, sex, e, o, pars_f, ensure_reached(compute_transition_state(e, o, pars_f)))
 end
 check_reachable(x::WithShapeCoefficient, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, sex, e, o, merge(pars, (; x.del_M)), transition_state)
@@ -51,9 +45,6 @@ function check_reachable(u::Multivariate, sex, e::AbstractEstimator, o::DEBAnima
     foreach(d -> check_size(d, u.independent, sex, o, pars, transition_state), u.dependents)
 end
 
-check_reached(transition, sex) = check_reached(transition, transition.val, sex)
-check_reached(transition, state, sex) = isnan(state.τ) &&
-    throw(ArgumentError("The $(_sex_name(sex))$(nameof(typeof(transition))) transition is never reached at the starting parameters"))
 _sex_name(::Female) = ""
 _sex_name(::Male) = "male "
 

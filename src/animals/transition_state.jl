@@ -9,23 +9,44 @@ They may also calculate females and males separately when specified.
 """
 compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars) =
     compute_transition_state(e, o, pars, lifecycle(o))
+
+"""
+    Unreachable(stage, transition)
+
+Returned in place of the transitions when `stage` never reaches the `transition`
+that ends it, e.g. when maturity at ultimate size is below the puberty threshold.
+Estimation rejects these parameters, `check_reachable` throws it as an error.
+"""
+struct Unreachable{S<:AbstractLifeStage,T} <: Exception
+    stage::S
+    transition::T
+end
+Base.showerror(io::IO, err::Unreachable) =
+    print(io, "Unreachable: ", _transition_name(err.transition), " is never reached from ", basetypeof(err.stage))
+_transition_name(t::Male) = "male " * _transition_name(t.val)
+_transition_name(t::Female) = _transition_name(t.val)
+_transition_name(t) = string(nameof(typeof(t)))
 ###############################################################################################################
 # Fold over the whole lifecycle
 # here each result is the input to the next life stage
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
     (fertilization, stage) = first(values(lifecycle))
     init = (compute_transition_state(fertilization, stage, pars),)
-    states = _fold_transitions(e, o, pars, init, stage, Base.tail(values(lifecycle))...)
-    # Every lifecycle ends with death
-    death = compute_transition_state(last_stage(lifecycle), Death(), e, o, pars, Transitions(states), last(states))
-    return Transitions(states..., death)
+    return _fold_transitions(e, o, pars, init, stage, Base.tail(values(lifecycle))...)
 end
-_fold_transitions(e, o, pars, states, stage) = states
 function _fold_transitions(e, o, pars, states, stage, (transition, next), rest...)
-    trans = Transitions(states)
-    transition_state = compute_transition_state(stage, transition, e, o, pars, trans, last(states))
-    return _fold_transitions(e, o, pars, (states..., transition_state), next, rest...)
+    s = compute_transition_state(stage, transition, e, o, pars, Transitions(states), last(states))
+    return _fold_next(s, e, o, pars, states, next, rest...)
 end
+# The last stage ends with death
+function _fold_transitions(e, o, pars, states, stage)
+    death = compute_transition_state(stage, Death(), e, o, pars, Transitions(states), last(states))
+    return _fold_next(death, e, o, pars, states)
+end
+_fold_next(s, e, o, pars, states, next, rest...) = _fold_transitions(e, o, pars, (states..., s), next, rest...)
+_fold_next(s, e, o, pars, states) = Transitions((states..., s))
+# Nothing after an unreachable transition is computed
+_fold_next(u::Unreachable, args...) = u
 # The state at fertilization, from the stage it starts
 compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
     Fertilization((; state=init_scaled_state(stage, pars), τ=0.0))
@@ -34,7 +55,7 @@ compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
 function compute_transition_state(
     stage::AbstractLifeStage, d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state
 )
-    Dimorphic(
+    _dimorphic(
         compute_transition_state(stage, d.a, e, o, pars, ts[Female()], state),
         compute_transition_state(stage, d.b, e, o, pars, ts[Male()], state),
     )
@@ -42,7 +63,7 @@ end
 function compute_transition_state(
     stage::AbstractLifeStage, d::Dimorphic, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
 )
-    Dimorphic(
+    _dimorphic(
         compute_transition_state(stage, d.a, e, o, pars, ts[Female()], state.a),
         compute_transition_state(stage, d.b, e, o, pars, ts[Male()], state.b),
     )
@@ -50,37 +71,42 @@ end
 function compute_transition_state(
     stage::AbstractLifeStage, t::AbstractTransition, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Dimorphic
 )
-    Dimorphic(
+    _dimorphic(
         compute_transition_state(stage, Female(t), e, o, pars, ts[Female()], state.a),
         compute_transition_state(stage, Male(t), e, o, pars, ts[Male()], state.b),
     )
 end
+# Either sex not reaching the transition makes the whole lifecycle unreachable
+_dimorphic(a, b) = Dimorphic(a, b)
+_dimorphic(a::Unreachable, b) = a
+_dimorphic(a, b::Unreachable) = b
+_dimorphic(a::Unreachable, b::Unreachable) = a
 ###############################################################################################################
 #  Unwrap Female transitions
 compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state) =
-    Female(compute_transition_state(stage, sex.val, e, o, pars, ts, state))
+    _as_female(compute_transition_state(stage, sex.val, e, o, pars, ts, state))
 compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Female) =
-    Female(compute_transition_state(stage, sex.val, e, o, pars, ts, state.val))
+    _as_female(compute_transition_state(stage, sex.val, e, o, pars, ts, state.val))
 #  Unwrap Male transitions, and use male parameters
 function compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state)
     male_pars = merge(pars, pars.male)
     male_state = rescale_to_male(state, pars.z / male_pars.z)
-    Male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
+    _as_male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
 end
 # A male from a shared birth starts at the rescaled female state, with reserve density
 # f z / z_m rather than f, so puberty has no closed form
 function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<:Puberty}, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Birth)
     male_pars = merge(pars, pars.male)
     male_state = rescale_to_male(state, pars.z / male_pars.z)
-    Male(ode_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
+    _as_male(ode_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
 end
 compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
-    Male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
-
-# The state of a transition that is never reached
-_nan_state(st::NamedTuple) = map(_nan_state, st)
-_nan_state(x::Number) = x * NaN
-_nan_state(x) = x
+    _as_male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
+# The transition of a sex, an unreachable male transition is labelled as male
+_as_female(t) = Female(t)
+_as_female(u::Unreachable) = u
+_as_male(t) = Male(t)
+_as_male(u::Unreachable) = Unreachable(u.stage, Male(u.transition))
 
 rescale_to_male(t::AbstractTransition, s) =
     rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))
@@ -100,26 +126,27 @@ function ode_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     state = scaled_stage_entry(stage, previous.val.state, pars)
-    # A stage after an unreachable transition is never reached
-    if isnan(previous.val.τ)
-        τ = previous.val.τ
-        return rebuild(at, (; state=_nan_state(state), τ, derived=metrics(state.l * NaN, τ, τ, pars)))
-    end
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
-    state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
+    solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
+        at_equilibrium=never_reached(stage, at))
+    return _ode_transition(solved, stage, at, pars, trans)
+end
+function _ode_transition((state, τ)::Tuple, stage, at, pars, trans)
     derived = merge(metrics(state.l, τ, birth_τ(at, trans, τ), pars), (; Ww=wet_weight(stage, state, pars)))
     return rebuild(at, (; state, τ, derived))
 end
+_ode_transition(u::Unreachable, stage, at, pars, trans) = u
+
+# A stage at equilibrium never reaches its transition
+never_reached(stage, at) = (state, τ) -> Unreachable(stage, at)
 
 # Solve the scaled ODE of `stage` from `state` at scaled time `τ_start`,
 # until `callback` terminates it. Returns the final state and scaled time.
 #
 # At constant food a stage that stops changing is at equilibrium, and never ends.
 # Then the state stays the same from then on: `at_equilibrium(state, τ)` gives the
-# result, by default NaN for an end that is never reached.
-function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback;
-    at_equilibrium=(state, τ) -> (_nan_state(state), oftype(τ, NaN)),
-)
+# result, e.g. `Unreachable` for a transition that is never reached.
+function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback; at_equilibrium)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
     state_reconstructor = StateReconstructor(d_scaled, state, nothing)
@@ -140,9 +167,8 @@ function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state,
         u, τ = equilibrium[]
         return at_equilibrium(to_obj(state_reconstructor, u), τ)
     else
-        # An unreachable end never triggers the callback, so nothing is saved.
-        # NaN propagates to later transitions and predictions, which `predict` reports as failed.
-        return to_obj(state_reconstructor, problem.u0 .* NaN), NaN
+        # An end not reached by the end of time
+        return at_equilibrium(to_obj(state_reconstructor, problem.u0 .* NaN), oftype(τ_start, NaN))
     end
 end
 
@@ -160,8 +186,6 @@ function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transition
     stages, trans, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
     at_start = f(first(stages), scaled_stage_entry(first(stages), start.state, pars))
     out = fill(_nan(at_start), length(τs))
-    # Nothing after an unreachable transition can be observed
-    isnan(start.τ) && return out
     out[τs .== start.τ] .= Ref(at_start)
     return _observe_stages!(out, f, o, pars, transitions, food, τs, start, stages, trans)
 end
@@ -219,9 +243,12 @@ function compute_transition_state(
 )
     state = egg_scaled_state(stage, pars, scaled_age(Birth(), pars, pars.f).l)
     callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
-    state, τ = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback)
-    return Hatch((; state, τ, derived=metrics(state.l, τ, τ, pars)))
+    solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
+        at_equilibrium=never_reached(stage, at))
+    return _hatch(solved, pars)
 end
+_hatch((state, τ)::Tuple, pars) = Hatch((; state, τ, derived=metrics(state.l, τ, τ, pars)))
+_hatch(u::Unreachable, pars) = u
 
 # Isomorphic embryo developing from an egg
 function compute_transition_state(
@@ -231,6 +258,7 @@ function compute_transition_state(
     (; f, g) = pars
     v_Hb = scaled_maturity_threshold(at, pars)
     (; τ, l, info) = scaled_age(at, pars, f)
+    info || return Unreachable(stage, at)
     # Reserve density at birth equals that of the mother
     state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0, aging=())
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))
@@ -242,12 +270,15 @@ function compute_transition_state(
     stage::Juvenile{Isomorph,Feeding}, at::Puberty, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Birth
 )
-    (; l_T, g, f) = pars
+    (; l_T, g, f, k) = pars
     v_Hp = scaled_maturity_threshold(at, pars)
     s = previous.val.state
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
+    # Maturity at ultimate length, f l_i^2 / k, must exceed the threshold
+    k * v_Hp >= f * l_i^2 && return Unreachable(stage, at)
     l, info = compute_length(at, pars, s.l)
+    info || return Unreachable(stage, at)
     τ = previous.val.τ + log((l_i - s.l) / (l_i - l)) / ρ_B
     state = (; v_H=v_Hp, u_E=f * l^3 / g, l, s_M=s.s_M, v_R=s.v_R, aging=())
     return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))

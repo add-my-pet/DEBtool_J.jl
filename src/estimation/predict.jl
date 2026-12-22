@@ -1,6 +1,10 @@
 function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temperature, n)
     par = all_parameters(model, primary_par)
-    transitions = compute_transition_state(e, model, par)
+    return _predict(compute_transition_state(e, model, par), e, model, par, data, temperature)
+end
+# Nothing can be predicted when a transition is never reached
+_predict(u::Unreachable, e, model, par, data, temperature) = (; predictions=nothing, info=false)
+function _predict(transitions::Transitions, e, model, par, data, temperature)
     tr = model.temperatureresponse
     tc = tempcorr(tr, par, temperature)
     # Parameters and transitions for the conditions of each data point
@@ -10,22 +14,26 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         timesincefertilization = isnothing(data.timesincefertilization) ? nothing : _temp_correct_predictions(x -> x.derived.a, at, tr, par, data.timesincefertilization, tc, development_delay(model, par)),
         timesincebirth = isnothing(data.timesincebirth) ? nothing : _temp_correct_predictions(x -> x.derived.t, at, tr, par, data.timesincebirth, tc, zero(tc / par.k_M)),
         length = isnothing(data.length) ? nothing : map(data.length) do x
-            par_x, trans_x = at(x)
-            predict_length(x, model, par_x, trans_x)
+            predict_at(at, x) do par_x, trans_x
+                predict_length(x, model, par_x, trans_x)
+            end
         end,
         wetweight = isnothing(data.wetweight) ? nothing : map(data.wetweight) do x
-            par_x, trans_x = at(x)
-            predict_wetweight(x, model, par_x, trans_x)
+            predict_at(at, x) do par_x, trans_x
+                predict_wetweight(x, model, par_x, trans_x)
+            end
         end,
         dryweight = isnothing(data.dryweight) ? nothing : map(data.dryweight) do x
-            par_x, trans_x = at(x)
-            predict_dryweight(x, model, par_x, trans_x)
+            predict_at(at, x) do par_x, trans_x
+                predict_dryweight(x, model, par_x, trans_x)
+            end
         end,
         gestation = isnothing(data.gestation) ? nothing : gestation(model, par, transitions[Birth()].τ, tc),
         duration = isnothing(data.duration) ? nothing : map(data.duration) do x
             x = stage_period(x, lifecycle(model))
-            par_x, trans_x = at(x)
-            period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc) + period_delay(x, model, par)
+            predict_at(at, x) do par_x, trans_x
+                period_time(x, trans_x, par_x) / data_tempcorr(x, tr, par, tc) + period_delay(x, model, par)
+            end
         end,
         # Only calculate reproduction when needed
         reproduction = isnothing(data.reproduction) ? nothing : predict_reproduction(data.reproduction, e, model, par, at, tr, tc),
@@ -38,23 +46,35 @@ function predict(e::AbstractEstimator, model::DEBAnimal, primary_par, data, temp
         end
     )
 
-    # Unreachable transitions give NaN predictions
-    info = all(x -> all(isfinite, x), Flatten.flatten(predictions, Union{Number,AbstractArray}))
+    # Transitions never reached at the food level of some data, and sizes never reached, fail
+    info = isempty(Flatten.flatten(predictions, Unreachable)) &&
+        all(x -> all(isfinite, x), Flatten.flatten(predictions, Union{Number,AbstractArray}))
     return (; predictions, info)
 end
 
+"""
+    predict_at(f, at, x)
+
+Apply `f(par, transitions)` with the parameters and transitions of the conditions
+of data point `x`, or return `Unreachable` if its transitions are never reached.
+"""
+predict_at(f, at, x) = _predict_at(f, at(x)...)
+_predict_at(f, par, transitions::Transitions) = f(par, transitions)
+_predict_at(f, par, u::Unreachable) = u
+
 # Reproduction rates, each under its own conditions
 predict_reproduction(xs::Tuple, e, model, par, at, tr, tc) = map(x -> predict_reproduction(x, e, model, par, at, tr, tc), xs)
-function predict_reproduction(x, e, model, par, at, tr, tc)
-    par_x, trans_x = at(x)
-    return compute_reproduction_rate(e, model, par_x, trans_x) * data_tempcorr(x, tr, par, tc)
-end
+predict_reproduction(x, e, model, par, at, tr, tc) =
+    predict_at(at, x) do par_x, trans_x
+        compute_reproduction_rate(e, model, par_x, trans_x) * data_tempcorr(x, tr, par, tc)
+    end
 
 # `offset` is added after temperature correction, e.g. the development delay
 function _temp_correct_predictions(fieldgetter::Function, at, tr, par::NamedTuple, pred, tc::Number, offset)
     map(pred) do p
-        _, trans_p = at(p)
-        rebuild(p, offset + fieldgetter(trans_p[p]) / data_tempcorr(p, tr, par, tc))
+        predict_at(at, p) do _, trans_p
+            rebuild(p, offset + fieldgetter(trans_p[p]) / data_tempcorr(p, tr, par, tc))
+        end
     end
 end
 
@@ -69,8 +89,10 @@ conditions(x::Union{AbstractEvent,Sex,DataContext,Period,ExperimentalCondition},
     conditions(x.val, e, model, par, transitions)
 function conditions(x::AtFood, e, model, par, transitions)
     par_f = merge(par, (; x.f))
-    return conditions(x.val, e, model, par_f, compute_transition_state(e, model, par_f))
+    return _conditions(compute_transition_state(e, model, par_f), x.val, e, model, par_f)
 end
+_conditions(transitions::Transitions, x, e, model, par) = conditions(x, e, model, par, transitions)
+_conditions(u::Unreachable, x, e, model, par) = (par, u)
 conditions(x::AtFood{<:AbstractForcing}, e, model, par, transitions) =
     throw(ArgumentError("Food that varies over time is only supported for time series"))
 
@@ -132,9 +154,10 @@ predict_variate(u::WithShapeCoefficient, e::AbstractEstimator, o::DEBAnimal, par
 # Transitions depend on food level, so they are recomputed at the data set `f`
 function predict_variate(u::AtFood, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     pars_f = merge(pars, (; u.f))
-    transition_state_f = compute_transition_state(e, o, pars_f)
-    predict_variate(u.val, e, o, pars_f, transition_state_f, TC)
+    return _predict_at_food(compute_transition_state(e, o, pars_f), u.val, e, o, pars_f, TC)
 end
+_predict_at_food(transition_state::Transitions, u, e, o, pars, TC) = predict_variate(u, e, o, pars, transition_state, TC)
+_predict_at_food(unreachable::Unreachable, u, e, o, pars, TC) = unreachable
 # Food that varies over time starts at birth, so the embryo develops at the default `f`
 predict_variate(u::AtFood{<:AbstractForcing}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(u.val, e, o, merge(pars, (; u.f)), transition_state, TC)

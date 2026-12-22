@@ -37,7 +37,7 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
 
-export estimate, simulate
+export estimate, simulate, Unreachable
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 

@@ -39,3 +39,5 @@ function predict_pseudodata(model, par, data::EstimationFields, predicted::Estim
         return ConstructionBase.setproperties(predicted, (; pseudo=all_pars[keys(data.pseudo)]))
     end
 end
+# Nothing was predicted, as a transition is never reached
+predict_pseudodata(model, par, data::EstimationFields, ::Nothing) = nothing

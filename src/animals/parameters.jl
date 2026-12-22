@@ -1,6 +1,6 @@
 # filters for allowable parameters of standard DEB model without acceleration
 
-@enum Flag Pass=0 SomeNegativeOrZero=1 KappaGreaterThan1=2 GrowthEfficiencyGreaterThan1=3 MaturityLevelsDontIncrease=4 CantReachPuberty=5 CantReachBirth=6 SomeNegative=7
+@enum Flag Pass=0 SomeNegativeOrZero=1 KappaGreaterThan1=2 GrowthEfficiencyGreaterThan1=3 MaturityLevelsDontIncrease=4 CantReachBirth=6 SomeNegative=7
 
 function filter_params(model::DEBAnimal, p::NamedTuple)
     positive_pars = (
@@ -30,7 +30,6 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
     p.f > 1 && return false, KappaGreaterThan1 # This seems wrong
     count(x -> x >= oneunit(x), larger_than_one_pars) > 0 && return false, KappaGreaterThan1
     c.κ_G >= 1 && return false, GrowthEfficiencyGreaterThan1
-    _puberty_unreachable(model.lifecycle, c, p) && return false, CantReachPuberty
 
     # TODO do this check elsewhere its expensive
     # if !reach_birth(c.g, c.k, c.v_Hb, p.f) # constraint required for reaching birth
@@ -40,20 +39,6 @@ function filter_params(model::DEBAnimal, p::NamedTuple)
 
     return true, Pass
 end
-
-# Maturity at ultimate length f (f - l_T) can't exceed puberty. Acceleration
-# before puberty raises ultimate length by s_M, which is only known after solving
-# the stages, so then predictions give NaN for unreachable puberty instead.
-_puberty_unreachable(lc, c, p) = _puberty_unreachable(c, p, values(lc)...)
-_puberty_unreachable(c, p, last::Pair) = false # No puberty
-# The stage before each transition decides
-_puberty_unreachable(c, p, (_, s), (t, next), rest...) =
-    _puberty_unreachable(morph(s), _female(t), c, p, (t, next), rest...)
-_puberty_unreachable(::AbstractMorph, t, c, p, rest...) = _puberty_unreachable(c, p, rest...)
-_puberty_unreachable(::AbstractMorph, ::Puberty, c, p, rest...) =
-    c.k * scaled_maturity_threshold(Puberty(), c) >= p.f * (p.f - c.l_T)^2
-_puberty_unreachable(::Union{Accelerated,V1Morph}, t, c, p, rest...) = false
-_puberty_unreachable(::Union{Accelerated,V1Morph}, ::Puberty, c, p, rest...) = false
 
 """
     compound_parameters(model, par)
