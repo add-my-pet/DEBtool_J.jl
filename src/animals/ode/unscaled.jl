@@ -132,4 +132,4 @@ function transition_callback(stage, tr::AbstractTransition, par, trans, start, t
     return ContinuousCallback(event, terminate!)
 end
 # Run forever
-transition_callback(stage, tr::Ultimate, par, trans, start, template) = CallbackSet()
+transition_callback(stage, tr::Death, par, trans, start, template) = CallbackSet()

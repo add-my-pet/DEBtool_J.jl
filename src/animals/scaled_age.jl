@@ -152,7 +152,7 @@ See <get_tm.html *get_tm*> for the general case of long growth period relative t
 
 was get_tm_s
 """
-function scaled_mean_age(at::Ultimate, e::AbstractEstimator, p, lb)
+function scaled_mean_age(at::Death, e::AbstractEstimator, p, lb)
     (; g, l_T, h_a, s_G, f) = p
 
     # TODO: explain - for numerical stability?

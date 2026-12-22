@@ -4,7 +4,7 @@
 Calculates the ultimate reproduction rate in number of offspring per time.
 
 The cost per offspring is determined by the first life stage,
-and the energy available by the adult stage that ends at `Ultimate`.
+and the energy available to the last stage, an adult, at its `Ultimate` state.
 """
 function compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions)
     lc = lifecycle(o)
@@ -16,7 +16,7 @@ function compute_reproduction_rate(
     (; κ, κ_R, k_J, E_Hp, p_Am) = p
     U_Hp = E_Hp / p_Am # cm^2 d, scaled maturity at puberty
     (; UE0) = initial_scaled_reserve(first_stage, p, trans[Birth()].state.l)
-    SC = scaled_mobilization(morph(adult), p, trans[Ultimate()])
+    SC = scaled_mobilization(morph(adult), p, ultimate_state(model, p, trans[Female()]))
     SR = (1 - κ) * SC - k_J * U_Hp
     return κ_R * SR / UE0
 end
@@ -24,16 +24,15 @@ end
 # Scaled mobilization flux p_C/ {p_Am} at ultimate length, with growth
 function scaled_mobilization(::AbstractMorph, p::NamedTuple, ultimate::NamedTuple)
     (; g, f, L_T, L_m) = p
-    (; L) = ultimate.derived
-    (; s_M) = ultimate.state
+    (; l, s_M) = ultimate
+    L = l * L_m
     return f * L^2 * (s_M * (g + L_T / L_m) + L / L_m) / (f + g)
 end
 # Without growth all assimilated reserve is mobilized
 function scaled_mobilization(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTuple, ultimate::NamedTuple)
-    (; f) = p
-    (; L) = ultimate.derived
-    (; s_M) = ultimate.state
-    return f * s_M * L^2
+    (; f, L_m) = p
+    (; l, s_M) = ultimate
+    return f * s_M * (l * L_m)^2
 end
 
 """

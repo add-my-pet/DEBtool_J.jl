@@ -220,7 +220,7 @@ Wrapper for cumulative reproduction data, the number of offspring since birth.
 
 The `dependent` of a `Univariate` with `Time` since birth independent,
 or wrapped in a transition for the number at that transition, e.g.
-lifetime reproduction `Ultimate(CumulativeReproduction(1200.0))`.
+lifetime reproduction `Death(CumulativeReproduction(1200.0))`.
 """
 struct CumulativeReproduction{T} <: Data
     val::T

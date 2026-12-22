@@ -16,9 +16,9 @@ function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, life
     (fertilization, stage) = first(values(lifecycle))
     init = (compute_transition_state(fertilization, stage, pars),)
     states = _fold_transitions(e, o, pars, init, stage, Base.tail(values(lifecycle))...)
-    # TODO Ultimate is not a transition, store it elsewhere
-    ultimate = compute_transition_state(last_stage(lifecycle), Ultimate(), e, o, pars, Transitions(states), last(states))
-    return Transitions(states..., ultimate)
+    # Every lifecycle ends with death
+    death = compute_transition_state(last_stage(lifecycle), Death(), e, o, pars, Transitions(states), last(states))
+    return Transitions(states..., death)
 end
 _fold_transitions(e, o, pars, states, stage) = states
 function _fold_transitions(e, o, pars, states, stage, (transition, next), rest...)
@@ -252,39 +252,43 @@ function compute_transition_state(
     state = (; v_H=v_Hp, u_E=f * l^3 / g, l, s_M=s.s_M, v_R=s.v_R, aging=())
     return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))
 end
-# Isomorphic feeding stage grows towards ultimate length s_M * (f - l_T)
+# Mean life span of a last stage that grows isomorphically or not at all, as AmP get_tm_s.
+# Only the age of death is known, not the state.
 function compute_transition_state(
-    stage::AbstractLifeStage{<:Union{Isomorph,Accelerated{Isomorph}},Feeding}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
-    pars, trans::Transitions, previous::AbstractTransition
+    stage::Union{AbstractLifeStage{<:Union{Isomorph,Accelerated{Isomorph}},Feeding},AbstractLifeStage{<:Union{NoGrowth,Accelerated{NoGrowth}}}},
+    at::Death, e::AbstractEstimator, o::DEBAnimal, pars, trans::Transitions, previous::AbstractTransition
 )
-    (; f, l_T) = pars
-    s_M = acceleration(morph(stage), previous.val.state)
-    return ultimate_state(s_M * (f - l_T), previous.val.state, s_M, e, pars, trans)
-end
-# Stages that do not grow stay at their length at the start of the stage
-function compute_transition_state(
-    stage::AbstractLifeStage{<:Union{NoGrowth,Accelerated{NoGrowth}}}, at::Ultimate, e::AbstractEstimator, o::DEBAnimal,
-    pars, trans::Transitions, previous::AbstractTransition
-)
-    s_M = acceleration(morph(stage), previous.val.state)
-    return ultimate_state(previous.val.state.l, previous.val.state, s_M, e, pars, trans)
-end
-
-# Maturity is fixed in the adult, and reserve density in equilibrium with food
-function ultimate_state(l, previous_state, s_M, e::AbstractEstimator, pars, trans::Transitions)
-    (; f, L_m, ω, h_a, k_M) = pars
+    (; h_a, k_M) = pars
     l_b = trans[Birth()].state.l
     τ_b = trans[Birth()].τ
-    L = L_m * l                    # cm, ultimate structural length at f
-    Ww = wet_weight(L, f, ω)
     # TODO this merge is awful fix and explain scaling of h_a
     pars_tm = merge(pars, (; h_a=h_a / k_M^2))
-    (; τ) = scaled_mean_age(Ultimate(), e, pars_tm, l_b) # -, scaled mean life span at T_ref
-    a = τ / k_M
-    t = (τ - τ_b) / k_M               # d, time since birth at puberty
-    state = (; v_H=previous_state.v_H, u_E=f * l^3 / pars.g, l, s_M, v_R=previous_state.v_R, aging=())
-    return Ultimate((; state, τ, derived=(; l, L, Ww, t, a)))
+    (; τ) = scaled_mean_age(at, e, pars_tm, l_b) # -, scaled mean life span at T_ref
+    return Death((; state=nothing, τ, derived=(; t=(τ - τ_b) / k_M, a=τ / k_M)))
 end
+
+"""
+    ultimate_state(o::DEBAnimal, pars, transitions::Transitions)
+
+The state the last life stage approaches, from its state at the start of the stage.
+`transitions` must be for a single sex.
+"""
+ultimate_state(o::DEBAnimal, pars, transitions::Transitions) =
+    ultimate_state(last_stage(lifecycle(o)), pars, last_stage_start(transitions).val.state)
+# The transition that starts the last stage, before death
+last_stage_start(transitions::Transitions) = last(Base.front(values(transitions)))
+# Isomorphic feeding stages grow towards ultimate length s_M * (f - l_T)
+function ultimate_state(stage::AbstractLifeStage{<:Union{Isomorph,Accelerated{Isomorph}},Feeding}, pars, start)
+    (; f, l_T) = pars
+    s_M = acceleration(morph(stage), start)
+    return _ultimate_state(s_M * (f - l_T), s_M, pars, start)
+end
+# Stages that do not grow stay at their length at the start of the stage
+ultimate_state(stage::AbstractLifeStage{<:Union{NoGrowth,Accelerated{NoGrowth}}}, pars, start) =
+    _ultimate_state(start.l, acceleration(morph(stage), start), pars, start)
+# Maturity and the buffer are fixed, and reserve density in equilibrium with food
+_ultimate_state(l, s_M, pars, start) =
+    (; v_H=start.v_H, u_E=pars.f * l^3 / pars.g, l, s_M, v_R=start.v_R, aging=())
 
 function metrics(l, τ, τ_b, pars)
     (; f, L_m, k_M, ω) = pars

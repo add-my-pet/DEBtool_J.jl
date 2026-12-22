@@ -23,6 +23,9 @@ check_reachable(x::Data, sex, e::AbstractEstimator, o::DEBAnimal, pars, transiti
 check_reachable(x::AbstractTransition, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reached(x, transition_state[sex][x], sex)
 check_reachable(x::Fertilization, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) = nothing
+# Data at the ultimate state need the start of the last stage
+check_reachable(x::Ultimate, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
+    check_reached(last_stage_start(transition_state[sex]), sex)
 check_reachable(x::DataContext, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, sex, e, o, pars, transition_state)
 # Transitions depend on food level
@@ -41,11 +44,11 @@ check_reachable(x::Male, sex, e::AbstractEstimator, o::DEBAnimal, pars, transiti
     check_reachable(x.val, Male(), e, o, merge(pars, pars.male), transition_state)
 function check_reachable(u::Univariate, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state)
     check_reachable(u.dependent, sex, e, o, pars, transition_state)
-    check_size(u.dependent, u.independent, sex, pars, transition_state)
+    check_size(u.dependent, u.independent, sex, o, pars, transition_state)
 end
 function check_reachable(u::Multivariate, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state)
     check_reachable(u.dependents, sex, e, o, pars, transition_state)
-    foreach(d -> check_size(d, u.independent, sex, pars, transition_state), u.dependents)
+    foreach(d -> check_size(d, u.independent, sex, o, pars, transition_state), u.dependents)
 end
 
 check_reached(transition, sex) = check_reached(transition, transition.val, sex)
@@ -55,16 +58,16 @@ _sex_name(::Female) = ""
 _sex_name(::Male) = "male "
 
 # Observations from the state at a size need the organism to reach that size
-check_size(dependent, independent, sex, pars, transition_state) = nothing
-check_size(dependent::Female, independent, sex, pars, transition_state) =
-    check_size(dependent.val, independent, Female(), pars, transition_state)
-check_size(dependent::Male, independent, sex, pars, transition_state) =
-    check_size(dependent.val, independent, Male(), merge(pars, pars.male), transition_state)
+check_size(dependent, independent, sex, o, pars, transition_state) = nothing
+check_size(dependent::Female, independent, sex, o, pars, transition_state) =
+    check_size(dependent.val, independent, Female(), o, pars, transition_state)
+check_size(dependent::Male, independent, sex, o, pars, transition_state) =
+    check_size(dependent.val, independent, Male(), o, merge(pars, pars.male), transition_state)
 function check_size(
     dependent::Union{OxygenConsumption,ReproductionRate,After}, independent::Union{Length,WetWeight},
-    sex, pars, transition_state
+    sex, o::DEBAnimal, pars, transition_state
 )
-    ultimate = physical_size(independent, transition_state[sex][Ultimate()].state.l * pars.L_m, pars)
+    ultimate = physical_size(independent, ultimate_state(o, pars, transition_state[sex]).l * pars.L_m, pars)
     largest = maximum(independent.val)
     largest > ultimate && throw(ArgumentError(
         "$(_sex_name(sex))$(nameof(typeof(dependent))) data at $(nameof(typeof(independent))) $largest is above the ultimate $ultimate at the starting parameters"

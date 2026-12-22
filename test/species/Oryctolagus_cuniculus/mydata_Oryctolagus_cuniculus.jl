@@ -3,7 +3,7 @@ using StaticArrays: @SVector
 EstimationData(;
     temperature=u"K"(39.0u"°C"),
     timesincefertilization=(
-        Ultimate(9 * 365.0u"d"),
+        Death(9 * 365.0u"d"),
     ),
     timesincebirth=(
         Weaning(26.0u"d"),

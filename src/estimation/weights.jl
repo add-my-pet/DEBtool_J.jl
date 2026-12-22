@@ -33,7 +33,7 @@ function _defaultweight(d::Weighted)
         error("$v is not a valid type to add weight to")
     end
 end
-_innermost(d::Union{Data,Sex,AbstractTransition,AbstractLifeStage}) = _innermost(d.val)
+_innermost(d::Union{Data,Sex,AbstractEvent,AbstractLifeStage}) = _innermost(d.val)
 _innermost(d) = d
 
 _defaultweight(d::Data) = _defaultweight(d.val)
@@ -42,7 +42,7 @@ _defaultweight(d::Sex) = _defaultweight(d.val)
 _defaultweight(d::Multivariate) = map(_defaultweight, d.dependents)
 _defaultweight(d::ExperimentalCondition) = _defaultweight(d.val)
 _defaultweight(d::AbstractLifeStage) = _defaultweight(d.val)
-_defaultweight(d::AbstractTransition) = _defaultweight(d.val)
+_defaultweight(d::AbstractEvent) = _defaultweight(d.val)
 
 # Numbers have a default weight
 _defaultweight(d::Number) = DEFAULT_NUMBER_WEIGHT

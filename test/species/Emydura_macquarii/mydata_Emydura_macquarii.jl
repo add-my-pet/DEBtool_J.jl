@@ -6,7 +6,7 @@ EstimationData(;
     timesincefertilization=(
         Birth(78.0u"d"),
         Birth(AtTemperature(u"K"(30.0u"°C"), 48.0u"d")),
-        Female(Ultimate(20.9 * 365.0u"d")),
+        Female(Death(20.9 * 365.0u"d")),
     ),
     timesincebirth=(
         Female(Puberty(10.0 * 365.0u"d")),

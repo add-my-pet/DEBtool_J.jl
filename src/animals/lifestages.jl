@@ -398,16 +398,25 @@ struct Maturity{T} <: AbstractTransition{T}
     val::T
 end
 """
-    Ultimate <: AbstractTransition
+    Ultimate <: AbstractEvent
 
-Transition to ultimate size - no growth occurs after this transition
-but it may not be synomymous with `Death`, which may occur before
-or afterwards.
+    Ultimate([val])
+
+The ultimate state that the last life stage approaches, e.g. ultimate size.
+It is not a transition: nothing ends there, and it has no age.
 """
-struct Ultimate{T} <: AbstractTransition{T}
+struct Ultimate{T} <: AbstractEvent
     val::T
 end
-# TODO is this a transition... its more probabilistic?
+Ultimate() = Ultimate(nothing)
+"""
+    Death <: AbstractTransition
+
+    Death([val])
+
+Death ends the last life stage of every lifecycle, at the mean life span.
+It is not declared in the `LifeCycle`.
+"""
 struct Death{T} <: AbstractTransition{T}
     val::T
 end

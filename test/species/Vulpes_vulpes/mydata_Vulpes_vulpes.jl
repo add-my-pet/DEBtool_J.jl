@@ -5,7 +5,7 @@ EstimationData(;
         Puberty(304u"d"),
     ),
     timesincefertilization = (
-        Ultimate(21.3*365u"d"),
+        Death(21.3*365u"d"),
     ),
     length = (
         Birth(14.5u"cm"),

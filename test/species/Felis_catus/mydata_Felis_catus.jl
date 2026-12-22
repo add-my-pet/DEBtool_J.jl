@@ -6,7 +6,7 @@ EstimationData(;
         Male(Puberty(304.0u"d")),
     ),
     timesincefertilization=(
-        Ultimate(30 * 365.0u"d"),
+        Death(30 * 365.0u"d"),
     ),
     wetweight=(
         Birth(97.5u"g"),

@@ -49,9 +49,9 @@ ode_initial_state(stage::AbstractEmbryo, pars, transitions) =
 function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
     # Nothing after an unreachable transition can be observed
-    isnan(previous.val.τ) && return _nan(f(stage, transition.val.state, transition.val.τ))
-    # A stage that never ends contains everything after its start
-    if reached(condition, transition.val) || isnan(transition.val.τ) || length(stages) == 1
+    isnan(previous.val.τ) && return _nan(f(stage, previous.val.state, previous.val.τ))
+    # The last stage, or a stage that never ends, contains everything after its start
+    if length(stages) == 1 || isnan(transition.val.τ) || reached(condition, transition.val)
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         start = scaled_stage_entry(stage, previous.val.state, pars)

@@ -60,7 +60,7 @@ function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, 
     return ContinuousCallback(event, terminate!)
 end
 # Death ends the final stage, when survival falls below `DEAD_FOR_SURE`
-function scaled_transition_callback(stage, tr::Ultimate, pars, trans, start, template)
+function scaled_transition_callback(stage, tr::Death, pars, trans, start, template)
     event = CallbackReconstructor(template) do u, t, i
         u.aging.S - DEAD_FOR_SURE
     end

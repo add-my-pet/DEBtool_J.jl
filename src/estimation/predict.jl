@@ -65,7 +65,7 @@ Parameters and transitions for the experimental conditions of data point `x`.
 Transitions are recomputed when `x` is at a different food level.
 """
 conditions(x, e, model, par, transitions) = (par, transitions)
-conditions(x::Union{AbstractTransition,Sex,DataContext,Period,ExperimentalCondition}, e, model, par, transitions) =
+conditions(x::Union{AbstractEvent,Sex,DataContext,Period,ExperimentalCondition}, e, model, par, transitions) =
     conditions(x.val, e, model, par, transitions)
 function conditions(x::AtFood, e, model, par, transitions)
     par_f = merge(par, (; x.f))
@@ -94,9 +94,9 @@ stage_period(x::Union{Sex,DataContext}, lc) = rebuild(x, stage_period(x.val, lc)
 stage_period(x::Duration{X}, lc) where X = _stage_period(x, values(lc)...)
 _stage_period(x::Duration{X}, (start, stage)::Pair{<:Any,<:X}, (stop, next), rest...) where X =
     Period{basetypeof(start),basetypeof(stop)}(x.val)
-# TODO the last stage ends with Death
+# The last stage ends with death
 _stage_period(x::Duration{X}, (start, stage)::Pair{<:Any,<:X}) where X =
-    Period{basetypeof(start),Ultimate}(x.val)
+    Period{basetypeof(start),Death}(x.val)
 _stage_period(x::Duration, _, next, rest...) = _stage_period(x, next, rest...)
 _stage_period(x::Duration{X}, last) where X = throw(ArgumentError("No $X stage in the lifecycle"))
 
@@ -115,7 +115,7 @@ conditions(x::WithShapeCoefficient, e, model, par, transitions) =
     conditions(x.val, e, model, merge(par, (; x.del_M)), transitions)
 
 data_tempcorr(x, tr, par, tc) = tc
-data_tempcorr(x::Union{AbstractTransition,Sex,DataContext,Period}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
+data_tempcorr(x::Union{AbstractEvent,Sex,DataContext,Period}, tr, par, tc) = data_tempcorr(x.val, tr, par, tc)
 data_tempcorr(x::AtTemperature, tr, par, tc) = tempcorr(tr, par, x.t)
 
 function predict_variate(us::Tuple, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
@@ -169,7 +169,7 @@ predict_variate(dependent::Union{Length,WetWeight}, independent::Time, e::Abstra
 function predict_growth(f::Number, dependent::Length, independent::Time, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
     Lw_b = transition_state[Birth()].derived.L / pars.del_M
-    Lw_i = transition_state[Ultimate()].derived.L / pars.del_M
+    Lw_i = ultimate_state(o, pars, transition_state[Female()]).l * pars.L_m / pars.del_M
     r_B = k_M / 3 / (oneunit(f) + f / g)
     return map(t -> Lw_i - (Lw_i - Lw_b) * exp(-r_B * corrected_time(TC, zero(t), t)), independent.val)
 end
@@ -199,7 +199,7 @@ end
 function predict_growth(f::Number, dependent::WetWeight, independent::Time, o::DEBAnimal, pars, transition_state, TC)
     (; f, k_M, L_m, v, ω) = pars
     L_b = transition_state[Birth()].derived.L # cm, length at birth, ultimate
-    L_i = transition_state[Ultimate()].derived.L
+    L_i = ultimate_state(o, pars, transition_state[Female()]).l * L_m
     # time-weight
     # f = f_tW TODO: how to allow a specific f for variate data
     ir_B = 3 / k_M + 3 * f * L_m / v # d, 1/von Bert growth rate
@@ -209,7 +209,18 @@ end
 predict_growth(food::AbstractForcing, dependent, independent::Time, o::DEBAnimal, pars, transition_state, TC) =
     predict_since(food, dependent, TimeSince{Birth}(independent.val), o, pars, transition_state, TC)
 
+# Sizes of each sex, males with their own parameters
+predict_length(x::Female, o::DEBAnimal, par, transitions) = predict_length(x.val, o, par, transitions[Female()])
+predict_length(x::Male, o::DEBAnimal, par, transitions) = predict_length(x.val, o, merge(par, par.male), transitions[Male()])
+predict_wetweight(x::Female, o::DEBAnimal, par, transitions) = predict_wetweight(x.val, o, par, transitions[Female()])
+predict_wetweight(x::Male, o::DEBAnimal, par, transitions) = predict_wetweight(x.val, o, merge(par, par.male), transitions[Male()])
+predict_dryweight(x::Female, o::DEBAnimal, par, transitions) = predict_dryweight(x.val, o, par, transitions[Female()])
+predict_dryweight(x::Male, o::DEBAnimal, par, transitions) = predict_dryweight(x.val, o, merge(par, par.male), transitions[Male()])
+
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
+# Data without a sex are female
+predict_wetweight(::Ultimate, o::DEBAnimal, par, transitions) =
+    wet_weight(last_stage(lifecycle(o)), ultimate_state(o, par, transitions[Female()]), par)
 # Initial wet weight of an egg or foetus is its reserve, as in AmP
 function predict_wetweight(::Fertilization, o::DEBAnimal, par, transitions)
     (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), par, transitions[Birth()].state.l)
@@ -219,6 +230,8 @@ end
 initial_wet_weight(UE0, par) = WET_WEIGHT_DENSITY * UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
 
 predict_length(x, o::DEBAnimal, par, transitions) = transitions[x].derived.L / par.del_M
+predict_length(::Ultimate, o::DEBAnimal, par, transitions) =
+    ultimate_state(o, par, transitions[Female()]).l * par.L_m / par.del_M
 # Egg size from its volume, the reserve dry mass at the reserve density d_E
 predict_length(x::Fertilization, o::DEBAnimal, par, transitions) =
     cbrt(predict_wetweight(x, o, par, transitions) / WET_WEIGHT_DENSITY) / par.del_M
@@ -233,7 +246,7 @@ end
 # relative to the energy in reserve and structure
 function predict_variate(dependent::GonadoSomaticIndex, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; κ, g, k_M, y_V_E) = pars
-    (; state) = transition_state[Female()][Ultimate()]
+    state = ultimate_state(o, pars, transition_state[Female()])
     powers = scaled_powers(last_stage(lifecycle(o)), state, pars)
     body = state.l^3 * (scaled_reserve_density(state, g) + κ * g * y_V_E)
     return map(t -> TC * t * k_M * g * powers.reproduction / body, independent.val)
@@ -257,7 +270,7 @@ function predict_variate(dependent::CumulativeReproduction, independent::Time, e
 end
 predict_variate(dependent::CumulativeReproduction, independent::TimeSince{Birth}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent, Time(independent.val), e, o, pars, transition_state, TC)
-# Cumulative reproduction at a transition, e.g. lifetime reproduction at Ultimate
+# Cumulative reproduction at a transition, e.g. lifetime reproduction at Death
 function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
     return cumulative_reproduction(o, pars, trans, trans[u].τ)
