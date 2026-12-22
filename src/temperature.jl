@@ -40,10 +40,6 @@ end
 LowAndHighTorporResponse(par::NamedTuple) = 
     LowAndHighTorporResponse(; par[(:T_ref, :T_A, :T_L, :T_AL, :T_H, :T_AH)]...)
 
-check_temp(tr::ArrheniusResponse, T) = true
-check_temp(tr::LowTorporResponse, T) = tr.T_L <= T
-check_temp(tr::HighTorporResponse, T) = tr.T_H >= T
-check_temp(tr::LowAndHighTorporResponse, T) = tr.T_L <= T && tr.T_H >= T
 
 # TODO add this check somehow, but not in the inner constructor
 # _check_T(T_ref, T_L, T_H) = 

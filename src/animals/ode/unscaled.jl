@@ -131,5 +131,5 @@ function end_callback(s::AbstractScaling, stage, tr::AbstractTransition, par, tr
     end
     return ContinuousCallback(event, terminate!)
 end
-# Run forever
-end_callback(::Unscaled, stage, tr::Death, par, trans, start, template) = CallbackSet()
+# Nothing ends the last stage, the mean life span is computed in closed form
+end_callback(::AbstractScaling, stage, tr::Death, par, trans, start, template) = CallbackSet()

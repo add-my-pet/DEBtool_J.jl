@@ -74,7 +74,6 @@ end
 lifecycle(model::DEBAnimal) = model.lifecycle
 convention(model::DEBAnimal) = model.convention
 development_delay(model::DEBAnimal, par) = development_delay(model.developmentdelay, par)
-lifestates(model::DEBAnimal) = lifestages(lifecycle(model))
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
 # reproduction(model::DEBAnimal) = model.reproduction
 # chemicalcomposition(model::DEBAnimal) = model.chemicalcomposition

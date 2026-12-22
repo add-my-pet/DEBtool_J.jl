@@ -192,7 +192,7 @@ const EGG_SCALED_LENGTH = 1e-10
 
 # ODE state of a freshly laid egg, with the initial reserve for scaled length at birth `l_b`
 initial_state(::Scaled, stage::AbstractEmbryo, pars, l_b::Number) =
-    (; v_H=0.0, u_E=get_ue0(stage, pars, pars.f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0, aging=())
+    (; v_H=0.0, u_E=get_ue0(stage, pars, pars.f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0)
 
 function compute_transition_state(
     stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
@@ -215,7 +215,7 @@ function compute_transition_state(
     (; τ, l, info) = scaled_age(at, pars, f)
     info || return Unreachable(stage, at)
     # Reserve density at birth equals that of the mother
-    state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0, aging=())
+    state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0)
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))
 end
 # Isomorphic feeding juvenile from birth to puberty.
@@ -235,7 +235,7 @@ function compute_transition_state(
     l, info = compute_length(at, pars, s.l)
     info || return Unreachable(stage, at)
     τ = previous.val.τ + log((l_i - s.l) / (l_i - l)) / ρ_B
-    state = (; v_H=v_Hp, u_E=f * l^3 / g, l, s_M=s.s_M, v_R=s.v_R, aging=())
+    state = (; v_H=v_Hp, u_E=f * l^3 / g, l, s_M=s.s_M, v_R=s.v_R)
     return Puberty((; state, τ, derived=metrics(l, τ, previous.val.τ, pars)))
 end
 # Mean life span of a last stage that grows isomorphically or not at all, as AmP get_tm_s.
@@ -274,7 +274,7 @@ ultimate_state(stage::AbstractLifeStage{<:Union{NoGrowth,Accelerated{NoGrowth}}}
     _ultimate_state(start.l, acceleration(morph(stage), start), pars, start)
 # Maturity and the buffer are fixed, and reserve density in equilibrium with food
 _ultimate_state(l, s_M, pars, start) =
-    (; v_H=start.v_H, u_E=pars.f * l^3 / pars.g, l, s_M, v_R=start.v_R, aging=())
+    (; v_H=start.v_H, u_E=pars.f * l^3 / pars.g, l, s_M, v_R=start.v_R)
 
 function metrics(l, τ, τ_b, pars)
     (; f, L_m, k_M, ω) = pars

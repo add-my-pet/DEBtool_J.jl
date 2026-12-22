@@ -7,14 +7,13 @@
 # - `l`: scaled structural length
 # - `s_M`: acceleration factor, multiplies {p_Am} and v
 # - `v_R`: scaled reproduction buffer, scaled as `v_H`
-# - `aging`: aging state, or `()` when not tracked
 const FERTILISATION_SCALED_LENGTH = 1e-20
 
 initial_state(::Scaled, ::AbstractLifeStage, par) = nothing
 function initial_state(::Scaled, ::Foetus, par)
     l = FERTILISATION_SCALED_LENGTH
     # Reserve density is held at 1 by the mother
-    return (v_H=1e-20, u_E=l^3 / par.g, l, s_M=1.0, v_R=0.0, aging=())
+    return (v_H=1e-20, u_E=l^3 / par.g, l, s_M=1.0, v_R=0.0)
 end
 
 reserve_density(::Scaled, state, g) = g * state.u_E / state.l^3
@@ -29,8 +28,7 @@ function rates(::Scaled, state, stage::Foetus, metabolism::DEBAnimal, me, τ) # 
     dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
     du_E = 3 * l^2 * dl / g             # d/d τ u_E
     dv_H = 3 * l^2 * dl + l^3 - k * v_H # d/d τ v_H
-    # Aging starts at birth
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=())
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R))
 end
 function rates(::Scaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, τ)
     (; environment, par) = me
@@ -49,48 +47,6 @@ function rates(::Scaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal,
     dv_H = to_maturity(stage, mobilization - k * v_H) # d/d τ v_H
     dv_R = to_reproduction(stage, mobilization - k * v_H) # d/d τ v_R
 
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_aging(Scaled(), state.aging, state, ρ, mobilization, par))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R)
 end
 
-# Death ends the final stage, when survival falls below `DEAD_FOR_SURE`
-function end_callback(::Scaled, stage, tr::Death, pars, trans, start, template)
-    event = CallbackReconstructor(template) do u, t, i
-        u.metabolism.aging.S - DEAD_FOR_SURE
-    end
-    return ContinuousCallback(event, terminate!)
-end
-
-"""
-    d_aging(::Scaled, aging, state, ρ, mobilization, par)
-
-Aging rates driven by the stage's own reserve mobilization and growth,
-following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
-
-## State variables for `aging` field
-
-- `q`:   -, scaled aging acceleration
-- `h_A`: -, scaled hazard rate due to aging
-- `S`:   -, survival probability
-- `t`:   -, scaled cumulative survival, its final value is the scaled mean life span
-
-`aging` is `()` when not tracked, e.g. before birth.
-"""
-d_aging(::Scaled, ::Tuple{}, state, ρ, mobilization, par) = ()
-function d_aging(::Scaled, aging::NamedTuple, state, ρ, mobilization, par)
-    (; g, s_G, h_a, k_M) = par
-    (; q, h_A, S) = aging
-    l3 = state.l^3
-    # Mobilization per unit of scaled reserve capacity, e (g s_M / l - ρ) in MATLAB
-    specific_mobilization = g * mobilization / l3
-    dq = (q * l3 * s_G + h_a / k_M^2) * specific_mobilization - ρ * q
-    dh_A = q - ρ * h_A
-    dS = -h_A * S
-    dt = S
-    return (; q=dq, h_A=dh_A, S=dS, t=dt)
-end
-
-# Aging starts at birth with zero acceleration and hazard
-init_scaled_aging() = (; q=0.0, h_A=0.0, S=1.0, t=0.0)
-
-# Survival probability below which an animal is considered dead
-const DEAD_FOR_SURE = 1e-6
