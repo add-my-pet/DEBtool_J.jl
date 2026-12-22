@@ -45,8 +45,11 @@ maturity_parameter(::AbstractTransition) = nothing
 maturity_threshold(::Unscaled, tr, par) = getproperty(par, maturity_parameter(tr))
 maturity_threshold(::Scaled, tr, par) = scaled_maturity(maturity_threshold(Unscaled(), tr, par), par)
 
-# Duration of shrinking before metamorphosis
-transition_duration(::Metamorphosis{FixedDuration}, par) = par.t_sj
+# Durations of the stage before a transition, e.g. shrinking before metamorphosis
+duration_parameter(::Metamorphosis{FixedDuration}) = :t_sj
+# Transitions not after a fixed duration
+duration_parameter(::AbstractTransition) = nothing
+transition_duration(tr, par) = getproperty(par, duration_parameter(tr))
 
 # Ratio of squared lengths at the end and start of instar `N`, from the tuple of instar stress coefficients `s_n`
 moult_ratio(::Moult{N}, par) where N = par.s_n[N]
