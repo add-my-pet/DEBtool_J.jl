@@ -41,7 +41,7 @@ function initial_state(::Unscaled, stage::Foetus, par)
 end
 
 # Integrate environment, behavior and metabolism
-function rates(s::Unscaled, state, stage::AbstractLifeStage, t)
+function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)
     mbe = stage.val
     (; metabolism, behavior, environment) = mbe
     # The life stage does not influence the environment
@@ -53,7 +53,7 @@ function rates(s::Unscaled, state, stage::AbstractLifeStage, t)
     metabolism = rates(s, state.metabolism, rebuild(stage, nothing), metabolism, me, t)
     return (; metabolism, behavior, environment)
 end
-function rates(::Unscaled, state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
+function rates(::AbstractScaling, state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
     # Select environmental parameters for the metabolism to experience
     # By default we just return the temperature correction and functional response
     state = (;)
@@ -62,7 +62,7 @@ function rates(::Unscaled, state, stage::AbstractLifeStage, b::NullBehavior, mbe
     inner_environment = ConstantEnvironment(; tempcorrection, food)
     return state, inner_environment
 end
-rates(::Unscaled, state, b::AbstractEnvironment, t) = state
+rates(::AbstractScaling, state, b::AbstractEnvironment, t) = state
 
 # Params
 # p_Am   J/d.cm^2, surface-area-specific maximum assimilation rate
@@ -113,18 +113,18 @@ function rates(::Unscaled, state, stage::Foetus, metabolism::DEBAnimal, me, t)
 end
 
 # Callbacks for environment, behavior and metabolism are combined
-function event_callback(stage, tr::AbstractTransition, mbe::MetabolismBehaviorEnvironment, trans, start, template)
+function event_callback(s::AbstractScaling, stage, tr::AbstractTransition, mbe::MetabolismBehaviorEnvironment, trans, start, template)
     CallbackSet(
         event_callback(stage, tr, mbe.environment, template),
         event_callback(stage, tr, mbe.behavior, template),
-        end_callback(Unscaled(), stage, tr, mbe.par, trans, start, template),
+        end_callback(s, stage, tr, mbe.par, trans, start, template),
     )
 end
 event_callback(stage, tr::AbstractTransition, ::AbstractEnvironment, template) = CallbackSet()
 event_callback(stage, tr::AbstractTransition, ::AbstractBehavior, template) = CallbackSet()
 
 # Callback ending a life stage in the simulation
-function end_callback(s::Unscaled, stage, tr::AbstractTransition, par, trans, start, template)
+function end_callback(s::AbstractScaling, stage, tr::AbstractTransition, par, trans, start, template)
     condition = end_condition(s, stage, tr, par, trans, start)
     event = CallbackReconstructor(template) do u, t, i
         distance(condition, u.metabolism, t)

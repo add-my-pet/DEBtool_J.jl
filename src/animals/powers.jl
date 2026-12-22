@@ -40,37 +40,41 @@ function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condit
     stages = map(last, values(lc))
     init = Fertilization((; state=initial_state(Scaled(), first_stage(lc), pars, transitions), τ=0.0))
     # Each stage ends with the transition after the one that starts it
-    return _at_scaled_state(f, o, pars, condition, init, stages, Base.tail(values(transitions)))
+    return _at_scaled_state(f, o, pars, transitions, condition, init, stages, Base.tail(values(transitions)))
 end
 # Egg embryos start from the initial reserve, set by the length at birth
 initial_state(s::Scaled, stage, pars, transitions::Transitions) = initial_state(s, stage, pars)
 initial_state(s::Scaled, stage::AbstractEmbryo, pars, transitions::Transitions) =
     initial_state(s, stage, pars, transitions[Birth()].state.l)
-function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
+function _at_scaled_state(f, o, pars, transitions, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
     # The last stage contains everything after its start
     if length(stages) == 1 || reached(condition, transition.val)
+        s = Scaled()
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
-        start = stage_entry(Scaled(), stage, previous.val.state, pars)
         # A condition reached at the start of the stage never crosses zero in the solve
-        reached(condition, previous.val) && return f(stage, start, previous.val.τ)
-        event = CallbackReconstructor(start) do u, t, i
-            distance(condition, u, t)
-        end
-        state, τ = solve_scaled_stage(stage, o, pars, start, previous.val.τ, ContinuousCallback(event, terminate!);
-            at_equilibrium=observed_at_equilibrium(condition))
-        return f(stage, state, τ)
+        reached(condition, previous.val) && return f(stage, stage_entry(s, stage, previous.val.state, pars), previous.val.τ)
+        mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food=pars.f), pars)
+        state = (; metabolism=previous.val.state, behavior=(;), environment=(;))
+        (; sols, states) = simulate(TRANSITION_SIMULATOR, s, mbe, transitions, state, previous.val.τ, (stage => transition,);
+            callback=CallbackSet(condition_callback(condition, state), steady_callback()), save_everystep=false, save_start=false)
+        sol = last(sols)
+        return f(stage, observed_at(sol.retcode, condition, last(last(states)), last(sol.t))...)
     else
-        return _at_scaled_state(f, o, pars, condition, transition, Base.tail(stages), Base.tail(trans))
+        return _at_scaled_state(f, o, pars, transitions, condition, transition, Base.tail(stages), Base.tail(trans))
     end
 end
 # Whether a transition is at or beyond the condition
 reached(c::LengthThreshold, transition) = c.val <= transition.state.l
 reached(c::TimeThreshold, transition) = c.val <= transition.τ
-# The state at equilibrium stays until any later time, but no other condition is reached
-observed_at_equilibrium(c::TimeThreshold) = (state, τ) -> (state, c.val)
-observed_at_equilibrium(c) = (state, τ) -> (_nan_state(state), oftype(τ, NaN))
+# Stop the simulation where the condition is reached
+condition_callback(c, template) = ContinuousCallback(CallbackReconstructor((u, t, i) -> distance(c, u.metabolism, t), template), terminate!)
+# The state and time where the condition is reached. At equilibrium the state stays until
+# any later time, but no other condition is reached.
+observed_at(retcode, c, state, τ) = retcode == SciMLBase.ReturnCode.Terminated ? (state, τ) : at_equilibrium(c, state, τ)
+at_equilibrium(c::TimeThreshold, state, τ) = (state, c.val)
+at_equilibrium(c, state, τ) = (_nan_state(state), oftype(τ, NaN))
 _nan(x::Number) = x * NaN
 _nan(x::NamedTuple) = map(_nan, x)
 # The state at a condition that is never reached

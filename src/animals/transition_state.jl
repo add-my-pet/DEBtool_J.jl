@@ -98,7 +98,8 @@ end
 function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<:Puberty}, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Birth)
     male_pars = merge(pars, pars.male)
     male_state = rescale_to_male(state, pars.z / male_pars.z)
-    _as_male(ode_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
+    s = Scaled()
+    _as_male(merge_metrics(s, simulate_transition(s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
 end
 compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
     _as_male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
@@ -115,62 +116,31 @@ _rescale_state(::Nothing, s) = nothing
 _rescale_state(st::NamedTuple, s) =
     merge(st, (; v_H=st.v_H * s^3, u_E=st.u_E * s^3, l=st.l * s, v_R=st.v_R * s^3))
 ###############################################################################################################
-# Any stage => transition is solved with the scaled ODE, unless a closed form method exists for its structure
-compute_transition_state(
-    stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
-    pars, trans::Transitions, previous::AbstractTransition
-) = ode_transition_state(stage, at, e, o, pars, trans, previous)
-
-function ode_transition_state(
+# Any stage => transition without a closed form method for its structure is simulated
+function compute_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    state = stage_entry(Scaled(), stage, previous.val.state, pars)
-    callback = end_callback(Scaled(), stage, at, pars, trans, previous.val, state)
-    solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
-        at_equilibrium=never_reached(stage, at))
-    return _ode_transition(solved, stage, at, pars, trans)
+    s = Scaled()
+    return merge_metrics(s, simulate_transition(s, stage, at, o, pars, trans, previous), stage, pars, trans)
 end
-function _ode_transition((state, τ)::Tuple, stage, at, pars, trans)
-    derived = merge(metrics(state.l, τ, birth_τ(at, trans, τ), pars), (; Ww=wet_weight(stage, state, pars)))
-    return rebuild(at, (; state, τ, derived))
-end
-_ode_transition(u::Unreachable, stage, at, pars, trans) = u
 
-# A stage at equilibrium never reaches its transition
-never_reached(stage, at) = (state, τ) -> Unreachable(stage, at)
-
-# Solve the scaled ODE of `stage` from `state` at scaled time `τ_start`,
-# until `callback` terminates it. Returns the final state and scaled time.
-#
-# At constant food a stage that stops changing is at equilibrium, and never ends.
-# Then the state stays the same from then on: `at_equilibrium(state, τ)` gives the
-# result, e.g. `Unreachable` for a transition that is never reached.
-function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback; at_equilibrium)
-    env = ConstantEnvironment(; food=pars.f)
-    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    state_reconstructor = StateReconstructor((state, stage, τ) -> rates(Scaled(), state, stage, τ), state, nothing)
-    problem = ODEProblem(state_reconstructor, (τ_start, 1e20), rebuild(stage, mbe))
-    equilibrium = Ref{Any}(nothing)
-    steady = DiscreteCallback((u, t, integrator) -> _steady(u, SciMLBase.get_du(integrator)), integrator -> begin
-        equilibrium[] = (integrator.u, integrator.t)
-        terminate!(integrator)
-    end; save_positions=(false, false))
-    sol = solve(problem, Tsit5();
-        save_everystep=false, save_start=false, save_end=false,
-        abstol=1e-9, reltol=1e-9,
-        callback=CallbackSet(callback, steady),
-    )
-    if !isempty(sol.t)
-        return to_obj(state_reconstructor, sol[1]), sol.t[1]
-    elseif !isnothing(equilibrium[])
-        u, τ = equilibrium[]
-        return at_equilibrium(to_obj(state_reconstructor, u), τ)
-    else
-        # An end not reached by the end of time
-        return at_equilibrium(to_obj(state_reconstructor, problem.u0 .* NaN), oftype(τ_start, NaN))
-    end
+# Simulate `stage` from the `previous` transition at constant food, until it reaches `at`
+function simulate_transition(s::Scaled, stage, at, o, pars, trans, previous)
+    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food=pars.f), pars)
+    state = (; metabolism=previous.val.state, behavior=(;), environment=(;))
+    (; transition) = simulate(TRANSITION_SIMULATOR, s, mbe, trans, state, previous.val.τ, (stage => at,);
+        callback=steady_callback(), save_everystep=false, save_start=false)
+    return transition
 end
+
+# Merge the age, length and wet weight at the transition
+function merge_metrics(::Scaled, t::AbstractTransition, stage, pars, trans)
+    (; state, τ) = t.val
+    derived = merge(metrics(state.l, τ, birth_τ(t, trans, τ), pars), (; Ww=wet_weight(stage, state, pars)))
+    return rebuild(t, merge(t.val, (; derived)))
+end
+merge_metrics(::Scaled, u::Unreachable, stage, pars, trans) = u
 
 """
     observe_after(f, X, o::DEBAnimal, pars, transitions::Transitions, food, τs)
@@ -183,43 +153,30 @@ is solved once. `transitions` must be for a single sex.
 Observations before `X` or after death are NaN.
 """
 function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
-    stages, trans, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
-    at_start = f(first(stages), stage_entry(Scaled(), first(stages), start.state, pars))
+    s = Scaled()
+    stages, ends, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
+    at_start = f(first(stages), stage_entry(s, first(stages), start.state, pars))
     out = fill(_nan(at_start), length(τs))
     out[τs .== start.τ] .= Ref(at_start)
-    return _observe_stages!(out, f, o, pars, transitions, food, τs, start, stages, trans)
+    later = sort(filter(>(start.τ), τs))
+    isempty(later) && return out
+    τ_last = last(later)
+    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food), pars)
+    state = (; metabolism=start.state, behavior=(;), environment=(;))
+    # Stop at the breakpoints of the food, where its rate of change jumps
+    tstops = filter(τ -> start.τ < τ < τ_last, collect(breakpoints(food)))
+    (; sols, states) = simulate(Simulator(; tspan=(start.τ, τ_last)), s, mbe, transitions, state, start.τ,
+        map(Pair, stages, ends); saveat=later, save_start=false, tstops)
+    # A transition that ends a stage before the last data starts the next stage
+    for (stage, sol, stage_states) in zip(stages, sols, states), (τ, state) in zip(sol.t, stage_states)
+        out[τs .== τ] .= Ref(f(stage, state))
+    end
+    return out
 end
 # Each stage starts with the transition at the same position
 _after(::Type{X}, stages, trans::Tuple{<:X,Vararg}) where X = stages, Base.tail(trans), first(trans).val
 _after(::Type{X}, stages, trans) where X = _after(X, Base.tail(stages), Base.tail(trans))
 _after(::Type{X}, stages, trans::Tuple{}) where X = throw(ArgumentError("No $X transition to start from"))
-
-# Nothing is observed after the last stage ends with death
-_observe_stages!(out, f, o, pars, transitions, food, τs, previous, ::Tuple{}, ::Tuple{}) = out
-function _observe_stages!(out, f, o, pars, transitions, food, τs, previous, stages, trans)
-    i = findall(>(previous.τ), τs)
-    isempty(i) && return out
-    stage, transition = first(stages), first(trans)
-    state = stage_entry(Scaled(), stage, previous.state, pars)
-    callback = end_callback(Scaled(), stage, transition, pars, transitions, previous, state)
-    mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food), pars)
-    sr = StateReconstructor((state, stage, τ) -> rates(Scaled(), state, stage, τ), state, nothing)
-    τ_last = maximum(τs[i])
-    problem = ODEProblem(sr, (previous.τ, τ_last), rebuild(stage, mbe))
-    # Stop at the breakpoints of the food, where its rate of change jumps
-    tstops = filter(τ -> previous.τ < τ < τ_last, collect(breakpoints(food)))
-    sol = solve(problem, Tsit5();
-        saveat=sort(τs[i]), save_start=false, save_end=true, tstops,
-        abstol=1e-9, reltol=1e-9, callback,
-    )
-    τ_end = last(sol.t)
-    for j in i
-        τs[j] <= τ_end && (out[j] = f(stage, to_obj(sr, sol.u[findfirst(==(τs[j]), sol.t)])))
-    end
-    # A transition that ends the stage before the last data starts the next stage
-    next = (; state=to_obj(sr, last(sol.u)), τ=τ_end)
-    return _observe_stages!(out, f, o, pars, transitions, food, τs, next, Base.tail(stages), Base.tail(trans))
-end
 
 # Relative rates of change just above the solver tolerance of 1e-9 are numerical noise
 _steady(u, du) = all(i -> abs(du[i]) <= 1e-8 * max(abs(u[i]), 1.0), eachindex(u))
@@ -241,13 +198,11 @@ function compute_transition_state(
     stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Fertilization
 )
-    state = initial_state(Scaled(), stage, pars, scaled_age(Birth(), pars, pars.f).l)
-    callback = end_callback(Scaled(), stage, at, pars, trans, previous.val, state)
-    solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
-        at_equilibrium=never_reached(stage, at))
-    return _hatch(solved, pars)
+    s = Scaled()
+    egg = rebuild(previous, merge(previous.val, (; state=initial_state(s, stage, pars, scaled_age(Birth(), pars, pars.f).l))))
+    return _hatch(simulate_transition(s, stage, at, o, pars, trans, egg), pars)
 end
-_hatch((state, τ)::Tuple, pars) = Hatch((; state, τ, derived=metrics(state.l, τ, τ, pars)))
+_hatch(t::Hatch, pars) = rebuild(t, merge(t.val, (; derived=metrics(t.val.state.l, t.val.τ, t.val.τ, pars))))
 _hatch(u::Unreachable, pars) = u
 
 # Isomorphic embryo developing from an egg

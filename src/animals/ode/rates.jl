@@ -117,7 +117,7 @@ end_condition(::Unscaled, ::FixedDuration, stage, tr, par, trans, start) =
     TimeThreshold(start.t + ustrip(u"d", stage_duration(stage, par)))
 function end_condition(::Unscaled, a::Reproducing, stage, tr, par, trans, start)
     (; κ, E_G, L_m) = par
-    v_Rj = scaled_buffer_threshold(a, par, trans[Birth()].L / L_m)
+    v_Rj = scaled_buffer_threshold(a, par, trans[Birth()].state.L / L_m)
     # Unscale v_R / l^3 to [E_R]
     return BufferDensityThreshold(v_Rj * (1 - κ) * E_G / κ)
 end

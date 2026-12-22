@@ -20,11 +20,11 @@ end
 reserve_density(::Scaled, state, g) = g * state.u_E / state.l^3
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
-function rates(::Scaled, state, stage::Foetus, τ) # τ: scaled time since start development
-    par = stage.val.par
+function rates(::Scaled, state, stage::Foetus, metabolism::DEBAnimal, me, τ) # τ: scaled time since start development
+    (; environment, par) = me
     (; v_H, l) = state
     (; g, k) = par
-    f = foetal_supply(par) * stage_food(stage, getattime(stage.val.environment, :food, τ)) # -, scaled functional response
+    f = foetal_supply(par) * stage_food(stage, getattime(environment, :food, τ)) # -, scaled functional response
 
     dl = (g / 3) * (f - l) / (f + g)    # d/d τ l
     du_E = 3 * l^2 * dl / g             # d/d τ u_E
@@ -32,12 +32,12 @@ function rates(::Scaled, state, stage::Foetus, τ) # τ: scaled time since start
     # Aging starts at birth
     return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=())
 end
-function rates(::Scaled, state, stage::AbstractLifeStage, τ)
-    par = stage.val.par
+function rates(::Scaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, τ)
+    (; environment, par) = me
     (; g, k, l_T) = par
     (; v_H, u_E, l) = state
 
-    f = stage_food(stage, getattime(stage.val.environment, :food, τ))
+    f = stage_food(stage, getattime(environment, :food, τ))
 
     e = reserve_density(Scaled(), state, g)
     s_M = acceleration(morph(stage), state)
@@ -52,17 +52,10 @@ function rates(::Scaled, state, stage::AbstractLifeStage, τ)
     return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_aging(Scaled(), state.aging, state, ρ, mobilization, par))
 end
 
-function end_callback(s::Scaled, stage, tr::AbstractTransition, pars, trans, start, template)
-    condition = end_condition(s, stage, tr, pars, trans, start)
-    event = CallbackReconstructor(template) do u, t, i
-        distance(condition, u, t)
-    end
-    return ContinuousCallback(event, terminate!)
-end
 # Death ends the final stage, when survival falls below `DEAD_FOR_SURE`
 function end_callback(::Scaled, stage, tr::Death, pars, trans, start, template)
     event = CallbackReconstructor(template) do u, t, i
-        u.aging.S - DEAD_FOR_SURE
+        u.metabolism.aging.S - DEAD_FOR_SURE
     end
     return ContinuousCallback(event, terminate!)
 end
