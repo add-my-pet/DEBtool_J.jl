@@ -49,7 +49,7 @@ _fold_next(s, e, o, pars, states) = Transitions((states..., s))
 _fold_next(u::Unreachable, args...) = u
 # The state at fertilization, from the stage it starts
 compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
-    Fertilization((; state=init_scaled_state(stage, pars), τ=0.0))
+    Fertilization((; state=initial_state(Scaled(), stage, pars), τ=0.0))
 ###############################################################################################################
 # Handle Dimorphism: split the transition to Female and Male
 function compute_transition_state(
@@ -125,8 +125,8 @@ function ode_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
 )
-    state = scaled_stage_entry(stage, previous.val.state, pars)
-    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
+    state = stage_entry(Scaled(), stage, previous.val.state, pars)
+    callback = end_callback(Scaled(), stage, at, pars, trans, previous.val, state)
     solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
         at_equilibrium=never_reached(stage, at))
     return _ode_transition(solved, stage, at, pars, trans)
@@ -149,7 +149,7 @@ never_reached(stage, at) = (state, τ) -> Unreachable(stage, at)
 function solve_scaled_stage(stage::AbstractLifeStage, o::DEBAnimal, pars, state, τ_start, callback; at_equilibrium)
     env = ConstantEnvironment(; food=pars.f)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), env, pars)
-    state_reconstructor = StateReconstructor(d_scaled, state, nothing)
+    state_reconstructor = StateReconstructor((state, stage, τ) -> rates(Scaled(), state, stage, τ), state, nothing)
     problem = ODEProblem(state_reconstructor, (τ_start, 1e20), rebuild(stage, mbe))
     equilibrium = Ref{Any}(nothing)
     steady = DiscreteCallback((u, t, integrator) -> _steady(u, SciMLBase.get_du(integrator)), integrator -> begin
@@ -184,7 +184,7 @@ Observations before `X` or after death are NaN.
 """
 function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
     stages, trans, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
-    at_start = f(first(stages), scaled_stage_entry(first(stages), start.state, pars))
+    at_start = f(first(stages), stage_entry(Scaled(), first(stages), start.state, pars))
     out = fill(_nan(at_start), length(τs))
     out[τs .== start.τ] .= Ref(at_start)
     return _observe_stages!(out, f, o, pars, transitions, food, τs, start, stages, trans)
@@ -200,10 +200,10 @@ function _observe_stages!(out, f, o, pars, transitions, food, τs, previous, sta
     i = findall(>(previous.τ), τs)
     isempty(i) && return out
     stage, transition = first(stages), first(trans)
-    state = scaled_stage_entry(stage, previous.state, pars)
-    callback = scaled_transition_callback(stage, transition, pars, transitions, previous, state)
+    state = stage_entry(Scaled(), stage, previous.state, pars)
+    callback = end_callback(Scaled(), stage, transition, pars, transitions, previous, state)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food), pars)
-    sr = StateReconstructor(d_scaled, state, nothing)
+    sr = StateReconstructor((state, stage, τ) -> rates(Scaled(), state, stage, τ), state, nothing)
     τ_last = maximum(τs[i])
     problem = ODEProblem(sr, (previous.τ, τ_last), rebuild(stage, mbe))
     # Stop at the breakpoints of the food, where its rate of change jumps
@@ -234,15 +234,15 @@ birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
 const EGG_SCALED_LENGTH = 1e-10
 
 # ODE state of a freshly laid egg, with the initial reserve for scaled length at birth `l_b`
-egg_scaled_state(stage::AbstractEmbryo, pars, l_b) =
+initial_state(::Scaled, stage::AbstractEmbryo, pars, l_b::Number) =
     (; v_H=0.0, u_E=get_ue0(stage, pars, pars.f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0, aging=())
 
 function compute_transition_state(
     stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::Fertilization
 )
-    state = egg_scaled_state(stage, pars, scaled_age(Birth(), pars, pars.f).l)
-    callback = scaled_transition_callback(stage, at, pars, trans, previous.val, state)
+    state = initial_state(Scaled(), stage, pars, scaled_age(Birth(), pars, pars.f).l)
+    callback = end_callback(Scaled(), stage, at, pars, trans, previous.val, state)
     solved = solve_scaled_stage(stage, o, pars, state, previous.val.τ, callback;
         at_equilibrium=never_reached(stage, at))
     return _hatch(solved, pars)
@@ -256,7 +256,7 @@ function compute_transition_state(
     pars, trans::Transitions, previous::AbstractTransition
 )
     (; f, g) = pars
-    v_Hb = scaled_maturity_threshold(at, pars)
+    v_Hb = maturity_threshold(Scaled(), at, pars)
     (; τ, l, info) = scaled_age(at, pars, f)
     info || return Unreachable(stage, at)
     # Reserve density at birth equals that of the mother
@@ -271,7 +271,7 @@ function compute_transition_state(
     pars, trans::Transitions, previous::Birth
 )
     (; l_T, g, f, k) = pars
-    v_Hp = scaled_maturity_threshold(at, pars)
+    v_Hp = maturity_threshold(Scaled(), at, pars)
     s = previous.val.state
     ρ_B = 1 / (3 * (1 + f / g))
     l_i = f - l_T
@@ -343,7 +343,7 @@ from a scaled ODE `state`.
 """
 function wet_weight(stage::AbstractLifeStage, state, pars)
     (; g, κ, E_m, L_m, w_E, mu_E, d_E, ω) = pars
-    body = wet_weight(state.l * L_m, scaled_reserve_density(state, g), ω)
+    body = wet_weight(state.l * L_m, reserve_density(Scaled(), state, g), ω)
     # Buffer energy, as the scaled buffer v_R is scaled as maturity
     E_R = kept_buffer(allocation(stage), state.v_R) * (1 - κ) * g * E_m * L_m^3
     return body + WET_WEIGHT_DENSITY * E_R * w_E / mu_E / d_E

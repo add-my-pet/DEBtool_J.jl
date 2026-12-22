@@ -10,17 +10,17 @@
 # - `aging`: aging state, or `()` when not tracked
 const FERTILISATION_SCALED_LENGTH = 1e-20
 
-init_scaled_state(::AbstractLifeStage, par) = nothing
-function init_scaled_state(::Foetus, par)
+initial_state(::Scaled, ::AbstractLifeStage, par) = nothing
+function initial_state(::Scaled, ::Foetus, par)
     l = FERTILISATION_SCALED_LENGTH
     # Reserve density is held at 1 by the mother
     return (v_H=1e-20, u_E=l^3 / par.g, l, s_M=1.0, v_R=0.0, aging=())
 end
 
-scaled_reserve_density(state, g) = g * state.u_E / state.l^3
+reserve_density(::Scaled, state, g) = g * state.u_E / state.l^3
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother
-function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start development
+function rates(::Scaled, state, stage::Foetus, τ) # τ: scaled time since start development
     par = stage.val.par
     (; v_H, l) = state
     (; g, k) = par
@@ -32,14 +32,14 @@ function d_scaled(state, stage::Foetus, τ) # τ: scaled time since start develo
     # Aging starts at birth
     return (; v_H=dv_H, u_E=du_E, l=dl, s_M=zero(state.s_M), v_R=zero(state.v_R), aging=())
 end
-function d_scaled(state, stage::AbstractLifeStage, τ)
+function rates(::Scaled, state, stage::AbstractLifeStage, τ)
     par = stage.val.par
     (; g, k, l_T) = par
     (; v_H, u_E, l) = state
 
     f = stage_food(stage, getattime(stage.val.environment, :food, τ))
 
-    e = scaled_reserve_density(state, g)
+    e = reserve_density(Scaled(), state, g)
     s_M = acceleration(morph(stage), state)
     ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g)) # -, scaled specific growth rate
     mobilization = u_E * (g * s_M / l - ρ)
@@ -49,18 +49,18 @@ function d_scaled(state, stage::AbstractLifeStage, τ)
     dv_H = to_maturity(stage, mobilization - k * v_H) # d/d τ v_H
     dv_R = to_reproduction(stage, mobilization - k * v_H) # d/d τ v_R
 
-    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_scaled_aging(state.aging, state, ρ, mobilization, par))
+    return (; v_H=dv_H, u_E=du_E, l=dl, s_M=ds_M, v_R=dv_R, aging=d_aging(Scaled(), state.aging, state, ρ, mobilization, par))
 end
 
-function scaled_transition_callback(stage, tr::AbstractTransition, pars, trans, start, template)
-    condition = scaled_end_condition(stage, tr, pars, trans, start)
+function end_callback(s::Scaled, stage, tr::AbstractTransition, pars, trans, start, template)
+    condition = end_condition(s, stage, tr, pars, trans, start)
     event = CallbackReconstructor(template) do u, t, i
         distance(condition, u, t)
     end
     return ContinuousCallback(event, terminate!)
 end
 # Death ends the final stage, when survival falls below `DEAD_FOR_SURE`
-function scaled_transition_callback(stage, tr::Death, pars, trans, start, template)
+function end_callback(::Scaled, stage, tr::Death, pars, trans, start, template)
     event = CallbackReconstructor(template) do u, t, i
         u.aging.S - DEAD_FOR_SURE
     end
@@ -68,7 +68,7 @@ function scaled_transition_callback(stage, tr::Death, pars, trans, start, templa
 end
 
 """
-    d_scaled_aging(aging, state, ρ, mobilization, par)
+    d_aging(::Scaled, aging, state, ρ, mobilization, par)
 
 Aging rates driven by the stage's own reserve mobilization and growth,
 following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
@@ -82,8 +82,8 @@ following DEB3 section 6.1.1 (MATLAB `dget_qhSt_*`).
 
 `aging` is `()` when not tracked, e.g. before birth.
 """
-d_scaled_aging(::Tuple{}, state, ρ, mobilization, par) = ()
-function d_scaled_aging(aging::NamedTuple, state, ρ, mobilization, par)
+d_aging(::Scaled, ::Tuple{}, state, ρ, mobilization, par) = ()
+function d_aging(::Scaled, aging::NamedTuple, state, ρ, mobilization, par)
     (; g, s_G, h_a, k_M) = par
     (; q, h_A, S) = aging
     l3 = state.l^3

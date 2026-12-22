@@ -28,7 +28,7 @@
 # In case of no convergence, <get_lb2.html *get_lb2*> is run automatically as backup.
 # Consider the application of <get_lb_foetus.html *get_lb_foetus*> for an alternative initial value.
 function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
-    v_Hb = scaled_maturity_threshold(Birth(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
     (; g, k) = p   # g = [E_G] * v/ κ * {p_Am}, energy investment ratio
     # k = k_J/ k_M, ratio of maturity and somatic maintenance rate coeff
     # v_H^b = U_H^b g^2 kM^3/ (1 - κ) v^2; U_H^b = M_H^b/ {J_EAm}
@@ -127,8 +127,8 @@ end
 # was get_lp1
 function compute_length(at::Puberty, p::NamedTuple, l0::Number)
     (; g, k, l_T, f) = p
-    v_Hb = scaled_maturity_threshold(Birth(), p)
-    v_Hp = scaled_maturity_threshold(Puberty(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
+    v_Hp = maturity_threshold(Scaled(), Puberty(), p)
     v_H0 = v_Hb
 
     lb = l0

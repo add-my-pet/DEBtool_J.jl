@@ -43,8 +43,8 @@ maturity_parameter(::Puberty) = :E_Hp
 maturity_parameter(::Emergence) = :E_He
 # Transitions not at a maturity threshold, e.g. Death
 maturity_parameter(::AbstractTransition) = nothing
-maturity_threshold(tr, par) = getproperty(par, maturity_parameter(tr))
-scaled_maturity_threshold(tr, par) = scaled_maturity(maturity_threshold(tr, par), par)
+maturity_threshold(::Unscaled, tr, par) = getproperty(par, maturity_parameter(tr))
+maturity_threshold(::Scaled, tr, par) = scaled_maturity(maturity_threshold(Unscaled(), tr, par), par)
 
 # Duration of a metamorphosis stage
 stage_duration(::Metamorphosis, par) = par.t_sj
@@ -96,29 +96,26 @@ struct TimeThreshold{T} <: AbstractEndCondition
     val::T
 end
 
+end_condition(s::AbstractScaling, stage, tr, par, trans, start) =
+    end_condition(s, end_trigger(stage, tr), stage, tr, par, trans, start)
+
 # `start` holds the `state` and scaled time `τ` at the start of the stage
-scaled_end_condition(stage, tr, par, trans, start) =
-    scaled_end_condition(end_trigger(stage, tr), stage, tr, par, trans, start)
-scaled_end_condition(::LengthRatio, stage, tr, par, trans, start) =
+end_condition(::Scaled, ::LengthRatio, stage, tr, par, trans, start) =
     LengthThreshold(start.state.l * sqrt(moult_ratio(tr, par)))
-scaled_end_condition(::FixedDuration, stage, tr, par, trans, start) =
+end_condition(::Scaled, ::FixedDuration, stage, tr, par, trans, start) =
     TimeThreshold(start.τ + stage_duration(stage, par) * par.k_M)
-scaled_end_condition(::Maturing, stage, tr, par, trans, start) =
-    MaturityThreshold(scaled_maturity_threshold(tr, par))
-scaled_end_condition(a::Reproducing, stage, tr, par, trans, start) =
+end_condition(s::AbstractScaling, ::Maturing, stage, tr, par, trans, start) =
+    MaturityThreshold(maturity_threshold(s, tr, par))
+end_condition(::Scaled, a::Reproducing, stage, tr, par, trans, start) =
     BufferDensityThreshold(scaled_buffer_threshold(a, par, trans[Birth()].state.l))
 
 # `start` holds the `state` and time `t` at the start of the stage
-end_condition(stage, tr, par, trans, start) =
-    end_condition(end_trigger(stage, tr), stage, tr, par, trans, start)
-end_condition(::LengthRatio, stage, tr, par, trans, start) =
+end_condition(::Unscaled, ::LengthRatio, stage, tr, par, trans, start) =
     LengthThreshold(start.state.L * sqrt(moult_ratio(tr, par)))
 # TODO: the duration is at T_ref, so should be in physiological time
-end_condition(::FixedDuration, stage, tr, par, trans, start) =
+end_condition(::Unscaled, ::FixedDuration, stage, tr, par, trans, start) =
     TimeThreshold(start.t + ustrip(u"d", stage_duration(stage, par)))
-end_condition(::Maturing, stage, tr, par, trans, start) =
-    MaturityThreshold(maturity_threshold(tr, par))
-function end_condition(a::Reproducing, stage, tr, par, trans, start)
+function end_condition(::Unscaled, a::Reproducing, stage, tr, par, trans, start)
     (; κ, E_G, L_m) = par
     v_Rj = scaled_buffer_threshold(a, par, trans[Birth()].L / L_m)
     # Unscale v_R / l^3 to [E_R]
@@ -136,14 +133,13 @@ distance(c::TimeThreshold, state, t) = c.val - t
 # Changes to the state on entering a stage.
 # Larval structure becomes pupal reserve with efficiency κ_V,
 # the imago structure grows from zero, and maturity restarts.
-scaled_stage_entry(stage::AbstractLifeStage, state, par) = state
-function scaled_stage_entry(stage::Pupa, state, par)
+stage_entry(::AbstractScaling, stage::AbstractLifeStage, state, par) = state
+function stage_entry(::Scaled, stage::Pupa, state, par)
     (; κ, κ_V) = par
     u_E = state.u_E + κ * κ_V * state.l^3
     return merge(state, (; v_H=zero(state.v_H), u_E, l=FERTILISATION_SCALED_LENGTH))
 end
-stage_entry(stage::AbstractLifeStage, state, par) = state
-function stage_entry(stage::Pupa, state, par)
+function stage_entry(::Unscaled, stage::Pupa, state, par)
     (; κ_V, E_G, L_m) = par
     E = state.E + κ_V * E_G * state.L^3
     return merge(state, (; E_H=zero(state.E_H), E, L=FERTILISATION_SCALED_LENGTH * L_m))

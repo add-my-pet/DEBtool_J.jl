@@ -271,7 +271,7 @@ function predict_variate(dependent::GonadoSomaticIndex, independent::Time, e::Ab
     (; κ, g, k_M, y_V_E) = pars
     state = ultimate_state(o, pars, transition_state[Female()])
     powers = scaled_powers(last_stage(lifecycle(o)), state, pars)
-    body = state.l^3 * (scaled_reserve_density(state, g) + κ * g * y_V_E)
+    body = state.l^3 * (reserve_density(Scaled(), state, g) + κ * g * y_V_E)
     return map(t -> TC * t * k_M * g * powers.reproduction / body, independent.val)
 end
 
@@ -346,7 +346,7 @@ scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ
 # Physical observations of a scaled state
 observed(::Length, state, pars) = state.l * pars.L_m / pars.del_M
 observed(::WetWeight, state, pars) =
-    wet_weight(state.l * pars.L_m, scaled_reserve_density(state, pars.g), pars.ω)
+    wet_weight(state.l * pars.L_m, reserve_density(Scaled(), state, pars.g), pars.ω)
 # Observations that depend on the stage or temperature
 observed(x, stage, state, pars, TC) = observed(x, state, pars)
 observed(x::OxygenConsumption, stage, state, pars, TC) =

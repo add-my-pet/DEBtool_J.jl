@@ -6,7 +6,7 @@ function initialise_state(mbe::MetabolismBehaviorEnvironment)
     return (; metabolism, behavior, environment)
 end
 initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment) =
-    initial_state(first_stage(lifecycle(o)), mbe.par)
+    initial_state(Unscaled(), first_stage(lifecycle(o)), mbe.par)
 function initialise_state(::NullBehavior, mbe::MetabolismBehaviorEnvironment)
     (;)
 end
@@ -25,35 +25,35 @@ end
 # - `E_H`: J, cumulated energy invested into maturity
 # - `E_R`: J, reproduction buffer
 # - `s_M`: -, acceleration factor, multiplies {p_Am} and v
-function initial_state(stage::Embryo, par)
+function initial_state(::Unscaled, stage::Embryo, par)
     l_b, info = compute_length(Birth(), par)
     (; UE0) = initial_scaled_reserve(stage, par, l_b)
     E_0 = UE0 * par.p_Am # J, energy in egg
     L = FERTILISATION_SCALED_LENGTH * par.L_m
     return (; E=E_0, L, E_H=0.0u"J", E_R=0.0u"J", s_M=1.0)
 end
-function initial_state(stage::Foetus, par)
+function initial_state(::Unscaled, stage::Foetus, par)
     (; g, E_m, L_m) = par
-    s = init_scaled_state(stage, par)
+    s = initial_state(Scaled(), stage, par)
     L = s.l * L_m
-    E = scaled_reserve_density(s, g) * E_m * L^3
+    E = reserve_density(Scaled(), s, g) * E_m * L^3
     return (; E, L, E_H=0.0u"J", E_R=0.0u"J", s_M=s.s_M)
 end
 
 # Integrate environment, behavior and metabolism
-function d_sim(state, stage::AbstractLifeStage, t)
+function rates(s::Unscaled, state, stage::AbstractLifeStage, t)
     mbe = stage.val
     (; metabolism, behavior, environment) = mbe
     # The life stage does not influence the environment
-    environment = d_sim(state.environment, environment, t)
+    environment = rates(s, state.environment, environment, t)
     # Life stage and environment both influence behavior
-    behavior, inner_environment = d_sim(state.behavior, rebuild(stage, nothing), behavior, mbe, t)
+    behavior, inner_environment = rates(s, state.behavior, rebuild(stage, nothing), behavior, mbe, t)
     # Metabolism responds to post-behavioral experience of the environment
     me = MetabolismEnvironment(metabolism, inner_environment, mbe.par)
-    metabolism = d_sim(state.metabolism, rebuild(stage, nothing), metabolism, me, t)
+    metabolism = rates(s, state.metabolism, rebuild(stage, nothing), metabolism, me, t)
     return (; metabolism, behavior, environment)
 end
-function d_sim(state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
+function rates(::Unscaled, state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
     # Select environmental parameters for the metabolism to experience
     # By default we just return the temperature correction and functional response
     state = (;)
@@ -62,7 +62,7 @@ function d_sim(state, stage::AbstractLifeStage, b::NullBehavior, mbe, t)
     inner_environment = ConstantEnvironment(; tempcorrection, food)
     return state, inner_environment
 end
-d_sim(state, b::AbstractEnvironment, t) = state
+rates(::Unscaled, state, b::AbstractEnvironment, t) = state
 
 # Params
 # p_Am   J/d.cm^2, surface-area-specific maximum assimilation rate
@@ -72,7 +72,7 @@ d_sim(state, b::AbstractEnvironment, t) = state
 # κ    -, fraction allocated to growth + som maint
 # κ_G  -, growth efficiency
 # E_G    J/cm^3, volume-specific costs of structure
-function d_sim(state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
+function rates(::Unscaled, state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
     (; environment, par) = me
     (; p_Am, v, p_M, k_J, κ, κ_G, E_G) = par
     (; E, L, E_H) = state
@@ -97,7 +97,7 @@ function d_sim(state, stage::AbstractLifeStage, metabolism::DEBAnimal, me, t)
     return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
 end
 # A foetus grows with reserve density held at its maximum by the mother
-function d_sim(state, stage::Foetus, metabolism::DEBAnimal, me, t)
+function rates(::Unscaled, state, stage::Foetus, metabolism::DEBAnimal, me, t)
     (; environment, par) = me
     (; v, p_M, k_J, κ, E_G, E_m, g, L_m) = par
     (; L, E_H) = state
@@ -117,19 +117,19 @@ function event_callback(stage, tr::AbstractTransition, mbe::MetabolismBehaviorEn
     CallbackSet(
         event_callback(stage, tr, mbe.environment, template),
         event_callback(stage, tr, mbe.behavior, template),
-        transition_callback(stage, tr, mbe.par, trans, start, template),
+        end_callback(Unscaled(), stage, tr, mbe.par, trans, start, template),
     )
 end
 event_callback(stage, tr::AbstractTransition, ::AbstractEnvironment, template) = CallbackSet()
 event_callback(stage, tr::AbstractTransition, ::AbstractBehavior, template) = CallbackSet()
 
 # Callback ending a life stage in the simulation
-function transition_callback(stage, tr::AbstractTransition, par, trans, start, template)
-    condition = end_condition(stage, tr, par, trans, start)
+function end_callback(s::Unscaled, stage, tr::AbstractTransition, par, trans, start, template)
+    condition = end_condition(s, stage, tr, par, trans, start)
     event = CallbackReconstructor(template) do u, t, i
         distance(condition, u.metabolism, t)
     end
     return ContinuousCallback(event, terminate!)
 end
 # Run forever
-transition_callback(stage, tr::Death, par, trans, start, template) = CallbackSet()
+end_callback(::Unscaled, stage, tr::Death, par, trans, start, template) = CallbackSet()

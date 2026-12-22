@@ -10,6 +10,16 @@ abstract type AbstractDEBOrganism end
 abstract type AbstractDEBStructure <: AbstractDEBOrganism end
 
 """
+    AbstractScaling
+
+Whether an organism state is `Scaled` (dimensionless, in scaled time τ)
+or `Unscaled` (with units, in time t).
+"""
+abstract type AbstractScaling end
+struct Scaled <: AbstractScaling end
+struct Unscaled <: AbstractScaling end
+
+"""
     structures(::AbstractDEBOrganism)
 
 Returns a `Tuple` of `AbstractDEBOrganism`, which may be whole

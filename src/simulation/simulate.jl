@@ -24,7 +24,7 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     mbe = MetabolismBehaviorEnvironment(metabolism, behavior, environment, par)
     state_template = initialise_state(mbe)
     # Initiale state
-    sr = StateReconstructor(d_sim, state_template, u"d")
+    sr = StateReconstructor((state, stage, t) -> rates(Unscaled(), state, stage, t), state_template, u"d")
     lc = lifecycle(metabolism)
     # Each stage ends with the transition that starts the next, the last at death
     ends = (Base.tail(values(transitions(lc)))..., Death())
@@ -41,7 +41,7 @@ function _simulate_stages(s, sr, mbe, t, start, trans, sols, (stage, transition)
     (; par) = mbe
     # Simulate the female
     transition = _female(transition)
-    state = merge(start, (; metabolism=stage_entry(stage, start.metabolism, par)))
+    state = merge(start, (; metabolism=stage_entry(Unscaled(), stage, start.metabolism, par)))
     callback = event_callback(stage, transition, mbe, trans, (; state=start.metabolism, t), state)
     # The stage defines the rates, the transition ends the stage
     problem = ODEProblem{false}(sr, SVector(Flatten.flatten(state, AbstractFloat)), (t, last(tspan)), rebuild(stage, mbe))

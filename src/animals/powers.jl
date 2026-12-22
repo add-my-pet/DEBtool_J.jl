@@ -11,7 +11,7 @@ Here `reproduction` is maturation in stages that are still maturing.
 function scaled_powers(stage::AbstractLifeStage, state, par)
     (; g, k, l_T, κ, κ_R, f) = par
     (; v_H, u_E, l) = state
-    e = scaled_reserve_density(state, g)
+    e = reserve_density(Scaled(), state, g)
     s_M = acceleration(morph(stage), state)
     ρ = growth_rate(morph(stage), g * (e * s_M / l - 1 - s_M * l_T / l) / (e + g))
     assimilation = stage_food(stage, f) * s_M * l^2
@@ -38,21 +38,21 @@ The state is found by solving the stage ODE from its start until `condition`.
 function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
     lc = lifecycle(o)
     stages = map(last, values(lc))
-    init = Fertilization((; state=ode_initial_state(first_stage(lc), pars, transitions), τ=0.0))
+    init = Fertilization((; state=initial_state(Scaled(), first_stage(lc), pars, transitions), τ=0.0))
     # Each stage ends with the transition after the one that starts it
     return _at_scaled_state(f, o, pars, condition, init, stages, Base.tail(values(transitions)))
 end
 # Egg embryos start from the initial reserve, set by the length at birth
-ode_initial_state(stage, pars, transitions) = init_scaled_state(stage, pars)
-ode_initial_state(stage::AbstractEmbryo, pars, transitions) =
-    egg_scaled_state(stage, pars, transitions[Birth()].state.l)
+initial_state(s::Scaled, stage, pars, transitions::Transitions) = initial_state(s, stage, pars)
+initial_state(s::Scaled, stage::AbstractEmbryo, pars, transitions::Transitions) =
+    initial_state(s, stage, pars, transitions[Birth()].state.l)
 function _at_scaled_state(f, o, pars, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
     # The last stage contains everything after its start
     if length(stages) == 1 || reached(condition, transition.val)
         # Egg embryos are solved in closed form, without an ODE state
         isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
-        start = scaled_stage_entry(stage, previous.val.state, pars)
+        start = stage_entry(Scaled(), stage, previous.val.state, pars)
         # A condition reached at the start of the stage never crosses zero in the solve
         reached(condition, previous.val) && return f(stage, start, previous.val.τ)
         event = CallbackReconstructor(start) do u, t, i

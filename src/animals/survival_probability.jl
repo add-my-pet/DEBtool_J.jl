@@ -49,7 +49,7 @@ function compute_survival_probability(at::Birth, stage::Embryo, p;
 )
     # TODO is this s_G or S_G ??
     (; g, k, h_a, s_G, h_B0b, ρ_N, f) = p
-    v_Hb = scaled_maturity_threshold(Birth(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
     eb = 1.0
     l_b, info = compute_length(at, p; eb)
     u_E0 = get_ue0(stage, p, eb, l_b)
@@ -104,7 +104,7 @@ end
 # ode's for change of embryo state
 function d_ulvqhS(ulvqhS::AbstractVector, p::NamedTuple, τ::Number)
     (; g, k, h_a, s_G, h_B0b, ρ_N) = p
-    v_Hb = scaled_maturity_threshold(Birth(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
     u_E, l, v_H, q, h, S = ulvqhS
 
     q = max(zero(q), q)
@@ -127,7 +127,7 @@ end
 # Foetal
 function d_elvqhS(elvqhS::AbstractVector, p::NamedTuple, τ::Number)
     (; g, k, h_a, s_G, h_B0b, ρ_N) = p
-    v_Hb = scaled_maturity_threshold(Birth(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
     e, l, v_H, q, h, S = elvqhS
     q = max(zero(q), q)
     h = max(zero(h), h)

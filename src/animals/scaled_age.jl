@@ -84,8 +84,8 @@ was get_tp
 function scaled_age(at::Puberty, p::NamedTuple, given::Birth)
     #  unpack pars
     (; g, k, l_T, f) = p
-    v_Hb = scaled_maturity_threshold(Birth(), p)
-    v_Hp = scaled_maturity_threshold(Puberty(), p)
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
+    v_Hp = maturity_threshold(Scaled(), Puberty(), p)
     τ_b, l_b = given.val.τ, given.val.l
 
     # Ensure v_Hp is greater than v_Hb
