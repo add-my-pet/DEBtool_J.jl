@@ -416,3 +416,41 @@ end
     end
 end
 @inline _match(x, stage) = x isa basetypeof(stage) ? x.val : nothing
+
+# Display
+
+# Short names for stages, transitions and their parts, without type parameters.
+# A wrapped value other than `nothing` is shown in brackets.
+_showname(x) = string(nameof(typeof(x)))
+_showname(s::AbstractLifeStage) =
+    string(_stagename(s), "(", _showname(morph(s)), ", ", _showname(feeding(s)), ")", _valsuffix(s.val))
+_showname(t::AbstractTransition) = string(nameof(typeof(t)), _valsuffix(t.val))
+_showname(t::Moult{N}) where N = string("Moult{", N, "}", _valsuffix(t.val))
+_showname(s::Sex) = isnothing(s.val) ? string(nameof(typeof(s))) : string(nameof(typeof(s)), "(", _showname(s.val), ")")
+_showname(d::Dimorphic) = string(_showname(d.a), " | ", _showname(d.b))
+
+_valsuffix(::Nothing) = ""
+_valsuffix(val) = string("[", sprint(show, val; context=:compact => true), "]")
+
+_stagename(s::AbstractLifeStage) = string(nameof(typeof(s)))
+_stagename(::Instar{N}) where N = string("Instar{", N, "}")
+
+function Base.show(io::IO, lc::LifeCycle)
+    print(io, "LifeCycle(")
+    join(io, (string(_showname(stage), " => ", _showname(transition)) for (stage, transition) in values(lc)), ", ")
+    print(io, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", lc::LifeCycle)
+    n = length(lc)
+    print(io, "LifeCycle with ", n, n == 1 ? " stage" : " stages")
+    n == 0 || _show_stages(io, lc, "  ")
+end
+
+# One numbered `stage => transition` line per stage, with the transitions aligned
+function _show_stages(io::IO, lc::LifeCycle, indent::String)
+    stages = map(_showname ∘ first, values(lc))
+    width = maximum(textwidth, stages)
+    for (i, (stage, (_, transition))) in enumerate(zip(stages, values(lc)))
+        print(io, "\n", indent, i, ". ", rpad(stage, width), " => ", _showname(transition))
+    end
+end

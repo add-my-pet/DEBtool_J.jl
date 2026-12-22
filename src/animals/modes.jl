@@ -1,7 +1,7 @@
 # Modes
 
 # TODO: these act as markers for the life sequence,
-# and are used in function dispatch. 
+# and are used in function dispatch.
 # Its not clear if they will be needed in the long term in this form.
 abstract type Mode end
 # std
@@ -66,7 +66,7 @@ structures(a::AbstractDEBAnimal) = (a,)
 synthesizingunits(::AbstractDEBAnimal) = ()
 
 
-has(o::AbstractDEBAnimal, t::Union{AbstractTransition,AbstractLifeStage,Sex}) = has(lifecycle(o), t) 
+has(o::AbstractDEBAnimal, t::Union{AbstractTransition,AbstractLifeStage,Sex}) = has(lifecycle(o), t)
 temperatureresponse(model::AbstractDEBAnimal) = model.temperatureresponse
 
 """
@@ -75,7 +75,7 @@ temperatureresponse(model::AbstractDEBAnimal) = model.temperatureresponse
 Animal object specifies lifestages, temperature response,
 reproduction and other animal traits and structure.
 """
-@kwdef struct DEBAnimal{M<:Mode,L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse} <: AbstractDEBOrganism
+@kwdef struct DEBAnimal{M<:Mode,L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse} <: AbstractDEBAnimal
     mode::M
     lifecycle::L
     temperatureresponse::TR
@@ -126,17 +126,17 @@ ssj_animal(;
     temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
-        Juvenile(NonFeeding()) => Puberty(),
+        Juvenile(NoFeeding()) => Puberty(),
         Adult() => Ultimate(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=std())
-sbp_animal(; 
+sbp_animal(;
     temperatureresponse = Arrhenius1parTemperatureResponse(),
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         Juvenile() => Puberty(),
-        Adult(NonFeeding()) => Ultimate(),
+        Adult(NoFeeding()) => Ultimate(),
     ),
     kw...
 ) = DEBAnimal(; lifecycle, temperatureresponse, kw..., mode=stx())
@@ -146,7 +146,7 @@ abp_animal(; kw...) = DEBAnimal(; kw..., mode=abp())
 asj_animal(; kw...) = DEBAnimal(; kw..., mode=asj())
 hax_animal(; kw...) = DEBAnimal(; kw..., mode=hax())
 hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
-hex_animal(::Val{N}; 
+hex_animal(::Val{N};
     lifecycle=LifeCycle(
         Embryo() => Birth(),
         ntuple(Val{N}()) do n
@@ -158,3 +158,47 @@ hex_animal(::Val{N};
     kw...
 ) where N = DEBAnimal(; kw..., lifecycle, mode=hex())
 hep_animal(; kw...) = DEBAnimal(; kw..., mode=hep())
+
+# Display
+
+"""
+    amp_code(mode::Mode)
+
+The add-my-pet model type code of `mode`, such as `:std` or `:abj`, or `nothing` if it has none.
+"""
+amp_code(m::Mode) = findfirst(==(m), (; std=std(), stf=stf(), stx=stx(), ssj=ssj(), sbp=sbp(),
+    abj=abj(), abp=abp(), asj=asj(), hep=hep(), hex=hex(), hax=hax()))
+# TODO this doesn't generalise well, maybe make a lookup table somewhere
+
+function Base.show(io::IO, m::Mode)
+    print(io, nameof(typeof(m)), "(")
+    join(io, (_showname(getfield(m, f)) for f in fieldnames(typeof(m))), ", ")
+    print(io, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", m::Mode)
+    print(io, nameof(typeof(m)), " mode")
+    code = amp_code(m)
+    isnothing(code) || print(io, " (AmP type ", code, ")")
+    fields = fieldnames(typeof(m))
+    isempty(fields) && return
+    width = maximum(textwidth ∘ string, fields)
+    for f in fields
+        print(io, "\n  ", rpad(string(f), width), " = ", _showname(getfield(m, f)))
+    end
+end
+
+function Base.show(io::IO, a::DEBAnimal)
+    print(io, "DEBAnimal(mode=", mode(a), ", lifecycle=", lifecycle(a),
+        ", temperatureresponse=", a.temperatureresponse, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", a::DEBAnimal)
+    lc = lifecycle(a)
+    code = amp_code(mode(a))
+    print(io, "DEBAnimal")
+    isnothing(code) || print(io, " (AmP type ", code, ")")
+    print(io, "\n  mode:                ", mode(a))
+    print(io, "\n  temperatureresponse: ", a.temperatureresponse)
+    n = length(lc)
+    print(io, "\n  lifecycle:           ", n, n == 1 ? " stage" : " stages")
+    n == 0 || _show_stages(io, lc, "    ")
+end

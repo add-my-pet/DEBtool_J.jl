@@ -98,3 +98,20 @@ _low_ratio(T_ref, T_L, T_A, T_AL) =
 _high_ratio(T_ref, T_H, T_A, T_AH) = 
     (1 + exp(T_AH / T_H - T_AH / T_ref)) / (1 + exp(T_AH / T_H - T_AH / T))
 
+function Base.show(io::IO, tr::AbstractTemperatureResponse)
+    print(io, nameof(typeof(tr)), "(")
+    join(io, (string(f, "=", sprint(show, getfield(tr, f); context=io)) for f in fieldnames(typeof(tr))), ", ")
+    print(io, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", tr::AbstractTemperatureResponse)
+    fields = fieldnames(typeof(tr))
+    print(io, nameof(typeof(tr)))
+    if all(f -> isnothing(getfield(tr, f)), fields)
+        print(io, " (parameters not set)")
+    else
+        width = maximum(textwidth ∘ string, fields)
+        for f in fields
+            print(io, "\n  ", rpad(string(f), width), " = ", sprint(show, getfield(tr, f); context=io))
+        end
+    end
+end
