@@ -28,19 +28,19 @@ function scaled_powers(stage::AbstractLifeStage, state, par)
 end
 
 """
-    at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
+    at_scaled_state(f, e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, condition)
 
 Apply `f(stage, state, τ)` to the scaled state and scaled age where `condition` is first reached,
 e.g. a `LengthThreshold` or `TimeThreshold`, in the stage that contains it.
-The state is found by solving the stage ODE from its start until `condition`.
+The state is found by solving the stage ODE from its start until `condition`, with the simulator of `e`.
 `transitions` must be for a single sex. Returns `Unreachable` if `condition` is never reached.
 """
-function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
+function at_scaled_state(f, e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, condition)
     stages = map(last, values(lifecycle(o)))
     # Each stage ends with the transition after the one that starts it
-    return _at_scaled_state(f, o, pars, transitions, condition, first(values(transitions)), stages, Base.tail(values(transitions)))
+    return _at_scaled_state(f, e, o, pars, transitions, condition, first(values(transitions)), stages, Base.tail(values(transitions)))
 end
-function _at_scaled_state(f, o, pars, transitions, condition, previous, stages::Tuple, trans::Tuple)
+function _at_scaled_state(f, e, o, pars, transitions, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
     # The last stage contains everything after its start
     if length(stages) == 1 || reached(condition, transition.val)
@@ -49,12 +49,12 @@ function _at_scaled_state(f, o, pars, transitions, condition, previous, stages::
         reached(condition, previous.val) && return f(stage, stage_entry(s, stage, previous.val.state, pars), previous.val.τ)
         mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food=pars.f), pars)
         state = (; metabolism=previous.val.state, behavior=(;), environment=(;))
-        (; sols, states) = simulate(TRANSITION_SIMULATOR, s, mbe, transitions, state, previous.val.τ, (stage => transition,);
+        (; sols, states) = simulate(e.simulator, s, mbe, transitions, state, previous.val.τ, (stage => transition,);
             callback=CallbackSet(condition_callback(condition, state), steady_callback()), save_everystep=false, save_start=false)
         sol = last(sols)
         return _observe(f, stage, observed_at(sol.retcode, condition, stage, last(last(states)), last(sol.t)))
     else
-        return _at_scaled_state(f, o, pars, transitions, condition, transition, Base.tail(stages), Base.tail(trans))
+        return _at_scaled_state(f, e, o, pars, transitions, condition, transition, Base.tail(stages), Base.tail(trans))
     end
 end
 _observe(f, stage, (state, τ)::Tuple) = f(stage, state, τ)
@@ -72,13 +72,13 @@ at_equilibrium(c::TimeThreshold, stage, state, τ) = (state, c.val)
 at_equilibrium(c, stage, state, τ) = Unreachable(stage, c)
 
 """
-    at_length(f, o::DEBAnimal, pars, transitions::Transitions, l)
+    at_length(f, e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, l)
 
 Apply `f(scaled_powers)` to the scaled powers at scaled structural length `l`, in the stage that contains it.
 Returns `Unreachable` if `l` is never reached.
 """
-at_length(f, o::DEBAnimal, pars, transitions::Transitions, l) =
-    at_scaled_state((stage, state, τ) -> f(scaled_powers(stage, state, pars)), o, pars, transitions, LengthThreshold(l))
+at_length(f, e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, l) =
+    at_scaled_state((stage, state, τ) -> f(scaled_powers(stage, state, pars)), e, o, pars, transitions, LengthThreshold(l))
 
 # Molar volume of gas at 20 °C and 1 bar, as used in AmP
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"

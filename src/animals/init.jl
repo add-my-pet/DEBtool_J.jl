@@ -11,26 +11,27 @@ const FERTILISATION_SCALED_LENGTH = 1e-20
 const EGG_SCALED_LENGTH = 1e-10
 
 """
-    initial_state(scaling, stage, o, pars)
+    initial_state(scaling, stage, simulator, o, pars)
 
 The state at fertilization of the first life `stage`, set by the mother.
 
 An egg is given the reserve for a reserve density at birth `f`, that of the mother,
-in closed form from the length at birth, or by simulating the embryo to birth
+in closed form from the length at birth, or by simulating the embryo to birth with `simulator`
 where that has no solution. It is `Unreachable` if no reserve reaches birth.
 
 A foetus starts with no structure, its reserve density held at 1 by the mother.
 """
-function initial_state(::Scaled, stage::Embryo, o, pars)
+function initial_state(::Scaled, stage::Embryo, simulator, o, pars)
     l_b, converged = compute_length(Birth(), pars; eb=pars.f)
-    return converged ? _egg(get_ue0(stage, pars, pars.f, l_b)) : _simulated_egg(stage, o, pars)
+    return converged ? _egg(get_ue0(stage, pars, pars.f, l_b)) : _simulated_egg(stage, simulator, o, pars)
 end
-function initial_state(::Scaled, ::Foetus, o, pars)
+function initial_state(::Scaled, ::Foetus, simulator, o, pars)
     l = FERTILISATION_SCALED_LENGTH
     return (v_H=1e-20, u_E=l^3 / pars.g, l, s_M=1.0, v_R=0.0)
 end
 # The unscaled state, from the scaled state. Maturity and the buffer start at zero.
-initial_state(::Unscaled, stage, o, par) = _unscaled_initial_state(initial_state(Scaled(), stage, o, par), par)
+initial_state(::Unscaled, stage, simulator, o, par) =
+    _unscaled_initial_state(initial_state(Scaled(), stage, simulator, o, par), par)
 function _unscaled_initial_state(s::NamedTuple, par)
     (; g, E_m, L_m) = par
     E = s.u_E * g * E_m * L_m^3 # J, reserve
@@ -43,9 +44,9 @@ _egg(u_E) = (; v_H=zero(u_E), u_E, l=EGG_SCALED_LENGTH, s_M=one(u_E), v_R=zero(u
 
 # The reserve density at birth increases with the initial reserve. An egg with no reserve
 # never reaches birth, so the upper bound is doubled until it reaches birth with too much reserve.
-function _simulated_egg(stage, o, pars)
+function _simulated_egg(stage, simulator, o, pars)
     (; f) = pars
-    mismatch(u_E) = _reserve_density_at_birth(_birth_from_egg(stage, o, pars, u_E), pars) - f
+    mismatch(u_E) = _reserve_density_at_birth(_birth_from_egg(stage, simulator, o, pars, u_E), pars) - f
     upper = get_ue0(stage, pars, f, cbrt(maturity_threshold(Scaled(), Birth(), pars)))
     for _ in 1:20
         mismatch(upper) > 0 && break
@@ -54,9 +55,9 @@ function _simulated_egg(stage, o, pars)
     mismatch(upper) > 0 || return Unreachable(stage, Birth())
     return _egg(Roots.solve(Roots.ZeroProblem(mismatch, (zero(upper), upper)), Roots.A42()))
 end
-function _birth_from_egg(stage, o, pars, u_E)
+function _birth_from_egg(stage, simulator, o, pars, u_E)
     fertilization = Fertilization((; state=_egg(u_E), τ=0.0))
-    return simulate_transition(Scaled(), stage, Birth(), o, pars, Transitions((fertilization,)), fertilization)
+    return simulate_transition(simulator, Scaled(), stage, Birth(), o, pars, Transitions((fertilization,)), fertilization)
 end
 _reserve_density_at_birth(b::Birth, pars) = reserve_density(Scaled(), b.val.state, pars.g)
 # An egg that never reaches birth has used all its reserve

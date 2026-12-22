@@ -67,15 +67,16 @@ The standard DEBtool parameter estimator.
 - `max_fun_evals` maximum function evals, 10000 by default.
 - `filter`: whether to filter paramters, `true` by defualt.
 - `verbose`: whether to print information during optimization, `true` by defualt.
+- `simulator`: the `Simulator` solver settings for life stages without a closed form.
 """
-@kwdef struct Estimator{M<:DEBOptimizer,L} <: AbstractEstimator
+@kwdef struct Estimator{M<:DEBOptimizer,L,S} <: AbstractEstimator
     method::M = DEBNelderMead()
     lossfunction::L = SymmetricBoundedLoss()
     max_step_number::Int = 500
     max_fun_evals::Int = 10000
-    quad_atol::Float64 = 1e-6
     filter::Bool = true
     verbose::Bool = true
+    simulator::S = Simulator()
 end
 
 # struct EstimationContext{O,P<:NamedTuple,D<:AbstractEstimationData,W,T}

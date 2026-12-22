@@ -32,7 +32,7 @@ _transition_name(t) = string(nameof(typeof(t)))
 # `Base.afoldl` is unrolled rather than recursive, so the growing tuple of states stays inferred
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
     (fertilization, stage) = first(values(lifecycle))
-    init = _fold_start(compute_transition_state(fertilization, stage, o, pars), stage)
+    init = _fold_start(compute_transition_state(fertilization, stage, e, o, pars), stage)
     # The last stage ends with death
     pairs = (Base.tail(values(lifecycle))..., Death() => nothing)
     return _transitions(Base.afoldl((acc, pair) -> _fold_step(acc, pair, e, o, pars), init, pairs...))
@@ -50,8 +50,8 @@ _fold_next(u::Unreachable, states, next) = u
 _transitions((states, _)::Tuple) = Transitions(states)
 _transitions(u::Unreachable) = u
 # The state at fertilization is the initial state of the stage it starts
-compute_transition_state(::Fertilization, stage::AbstractLifeStage, o, pars) =
-    _fertilization(initial_state(Scaled(), stage, o, pars))
+compute_transition_state(::Fertilization, stage::AbstractLifeStage, e::AbstractEstimator, o, pars) =
+    _fertilization(initial_state(Scaled(), stage, e.simulator, o, pars))
 _fertilization(state) = Fertilization((; state, τ=0.0))
 _fertilization(u::Unreachable) = u
 ###############################################################################################################
@@ -103,7 +103,7 @@ function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<
     male_pars = merge(pars, pars.male)
     male_state = rescale_to_male(state, pars.z / male_pars.z)
     s = Scaled()
-    _as_male(merge_metrics(s, simulate_transition(s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
+    _as_male(merge_metrics(s, simulate_transition(e.simulator, s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
 end
 compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
     _as_male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
@@ -124,17 +124,17 @@ _rescale_state(st::NamedTuple, s) =
 compute_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
-) = simulated_transition_state(stage, at, o, pars, trans, previous)
+) = simulated_transition_state(e.simulator, stage, at, o, pars, trans, previous)
 
 # The simulated transition, with its age, length and wet weight
-simulated_transition_state(stage, at, o, pars, trans, previous) =
-    merge_metrics(Scaled(), simulate_transition(Scaled(), stage, at, o, pars, trans, previous), stage, pars, trans)
+simulated_transition_state(simulator, stage, at, o, pars, trans, previous) =
+    merge_metrics(Scaled(), simulate_transition(simulator, Scaled(), stage, at, o, pars, trans, previous), stage, pars, trans)
 
 # Simulate `stage` from the `previous` transition at constant food, until it reaches `at`
-function simulate_transition(s::Scaled, stage, at, o, pars, trans, previous)
+function simulate_transition(simulator::Simulator, s::Scaled, stage, at, o, pars, trans, previous)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food=pars.f), pars)
     state = (; metabolism=previous.val.state, behavior=(;), environment=(;))
-    (; transition) = simulate(TRANSITION_SIMULATOR, s, mbe, trans, state, previous.val.τ, (stage => at,);
+    (; transition) = simulate(simulator, s, mbe, trans, state, previous.val.τ, (stage => at,);
         callback=steady_callback(), save_everystep=false, save_start=false)
     return transition
 end
@@ -148,16 +148,17 @@ end
 merge_metrics(::Scaled, u::Unreachable, stage, pars, trans) = u
 
 """
-    observe_after(f, X, o::DEBAnimal, pars, transitions::Transitions, food, τs)
+    observe_after(f, e::AbstractEstimator, X, o::DEBAnimal, pars, transitions::Transitions, food, τs)
 
 Apply `f(stage, state)` to the scaled states at scaled ages `τs`, solving the ODE
 of each stage after transition `X` from its state in `transitions`, with
-environmental `food` as a function of scaled age. Later transitions are found
-again, as food may differ from that of `transitions`, so the whole trajectory
-is solved once. `transitions` must be for a single sex.
+environmental `food` as a function of scaled age, using the solver settings of `e`.
+Later transitions are found again, as food may differ from that of `transitions`,
+so the whole trajectory is solved once. `transitions` must be for a single sex.
 Observations at ages the solve does not reach are `Unreachable`.
 """
-function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
+function observe_after(f, e::AbstractEstimator, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
+    (; solver, abstol, reltol) = e.simulator
     s = Scaled()
     stages, ends, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
     all(>=(start.τ), τs) || throw(ArgumentError("Observations before $X"))
@@ -171,7 +172,7 @@ function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transition
     state = (; metabolism=start.state, behavior=(;), environment=(;))
     # Stop at the breakpoints of the food, where its rate of change jumps
     tstops = filter(τ -> start.τ < τ < τ_last, collect(breakpoints(food)))
-    (; sols, states) = simulate(Simulator(; tspan=(start.τ, τ_last)), s, mbe, transitions, state, start.τ,
+    (; sols, states) = simulate(Simulator(; solver, abstol, reltol, tspan=(start.τ, τ_last)), s, mbe, transitions, state, start.τ,
         map(Pair, stages, ends); saveat=later, save_start=false, tstops)
     # A transition that ends a stage before the last data starts the next stage
     for (stage, sol, stage_states) in zip(stages, sols, states), (τ, state) in zip(sol.t, stage_states)
@@ -203,7 +204,7 @@ function compute_transition_state(
     v_Hb = maturity_threshold(Scaled(), at, pars)
     (; τ, l, info) = scaled_age(at, pars, f)
     # Without a closed form length at birth, the embryo is simulated from the egg
-    info || return simulated_transition_state(stage, at, o, pars, trans, previous)
+    info || return simulated_transition_state(e.simulator, stage, at, o, pars, trans, previous)
     # Reserve density at birth equals that of the mother
     state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0)
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))

@@ -45,14 +45,14 @@ gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC) =
     development_delay(model, pars) + τ_b / pars.k_M / TC  # d, gestation time at f and T
 
 """
-    cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
+    cumulative_reproduction(e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, τ)
 
 Number of offspring produced up to scaled age `τ`, from the reproduction
 buffer `v_R` (scaled like maturity) accumulated by the stage ODE.
 """
-function cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
+function cumulative_reproduction(e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, τ)
     (; κ_R, maturity_scale, p_Am) = pars
     UE0 = offspring_cost(first_stage(lifecycle(o)), pars, transitions)
-    v_R = at_scaled_state((stage, state, τ) -> state.v_R, o, pars, transitions, TimeThreshold(τ))
+    v_R = at_scaled_state((stage, state, τ) -> state.v_R, e, o, pars, transitions, TimeThreshold(τ))
     return κ_R * v_R / (maturity_scale * p_Am * UE0)
 end

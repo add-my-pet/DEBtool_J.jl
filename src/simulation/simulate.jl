@@ -24,7 +24,7 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     lc = lifecycle(metabolism)
     # Each stage ends with the transition that starts the next, the last at death
     ends = (Base.tail(values(transitions(lc)))..., Death())
-    return _simulate_life(s, mbe, lc, ends, initialise_state(mbe))
+    return _simulate_life(s, mbe, lc, ends, initialise_state(s, mbe))
 end
 function _simulate_life(s, mbe, lc, ends, state)
     start = rebuild(first(transitions(lc)), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
@@ -78,9 +78,6 @@ rate_parameters(::Unscaled, par) =
     (; par.p_Am, par.v, par.p_M, par.k_J, par.κ, par.κ_G, par.E_G, par.E_m, par.g, par.L_m, s_F=foetal_supply(par))
 # The stage is the ODE parameter. It holds no dual numbers, so SciMLBase need not search its type for them.
 SciMLBase.anyeltypedual(::AbstractLifeStage, ::Type{Val{counter}}) where counter = Any
-
-# Transitions are solved until they are reached, at equilibrium, or the end of time
-const TRANSITION_SIMULATOR = Simulator(; tspan=(0.0, 1e20))
 
 # At constant food a stage that stops changing is at equilibrium, and never ends
 steady_callback() = DiscreteCallback((u, t, i) -> _steady(u, SciMLBase.get_du(i)),

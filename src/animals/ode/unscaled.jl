@@ -1,24 +1,18 @@
 
-function initialise_state(mbe::MetabolismBehaviorEnvironment)
-    metabolism = initialise_state(mbe.metabolism, mbe)
-    behavior = initialise_state(mbe.behavior, mbe)
-    environment = initialise_state(mbe.environment, mbe)
+# The initial state of each component, an egg simulated to birth with the `simulator` settings
+function initialise_state(simulator, mbe::MetabolismBehaviorEnvironment)
+    metabolism = initialise_state(mbe.metabolism, simulator, mbe)
+    behavior = initialise_state(mbe.behavior, simulator, mbe)
+    environment = initialise_state(mbe.environment, simulator, mbe)
     return _nested_state(metabolism, behavior, environment)
 end
 _nested_state(metabolism, behavior, environment) = (; metabolism, behavior, environment)
 # An egg that never reaches birth has no state
 _nested_state(u::Unreachable, behavior, environment) = u
-initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment) =
-    initial_state(Unscaled(), first_stage(lifecycle(o)), o, mbe.par)
-function initialise_state(::NullBehavior, mbe::MetabolismBehaviorEnvironment)
-    (;)
-end
-function initialise_state(::AbstractBehavior, ::MetabolismBehaviorEnvironment)
-    return NamedTuple()
-end
-function initialise_state(::AbstractEnvironment, ::MetabolismBehaviorEnvironment)
-    return NamedTuple()
-end
+initialise_state(o::DEBAnimal, simulator, mbe::MetabolismBehaviorEnvironment) =
+    initial_state(Unscaled(), first_stage(lifecycle(o)), until_transition(simulator), o, mbe.par)
+initialise_state(::AbstractBehavior, simulator, ::MetabolismBehaviorEnvironment) = (;)
+initialise_state(::AbstractEnvironment, simulator, ::MetabolismBehaviorEnvironment) = (;)
 
 # Unscaled state variables:
 # - `E`: J, reserve energy

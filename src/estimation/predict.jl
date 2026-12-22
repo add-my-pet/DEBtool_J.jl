@@ -190,8 +190,8 @@ predict_variate(dependent::Male, independent::Data, e::AbstractEstimator, o::DEB
 # von Bertalanffy growth from birth at the reference temperature growth rate r_B,
 # over the time at reference temperature
 predict_variate(dependent::Union{Length,WetWeight}, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_growth(pars.f, dependent, independent, o, pars, transition_state, TC)
-function predict_growth(f::Number, dependent::Length, independent::Time, o::DEBAnimal, pars, transition_state, TC)
+    predict_growth(pars.f, dependent, independent, e, o, pars, transition_state, TC)
+function predict_growth(f::Number, dependent::Length, independent::Time, e, o::DEBAnimal, pars, transition_state, TC)
     (; k_M, f, g) = pars
     Lw_b = transition_state[Birth()].derived.L / pars.del_M
     Lw_i = ultimate_state(o, pars, transition_state[Female()]).l * pars.L_m / pars.del_M
@@ -206,7 +206,7 @@ function predict_variate(dependent::OxygenConsumption, independent::Union{Length
     trans = transition_state[Female()]
     map(independent.val) do x
         L = structural_length(independent, x, pars)
-        at_length(o, pars, trans, L / pars.L_m) do powers
+        at_length(e, o, pars, trans, L / pars.L_m) do powers
             oxygen_consumption(powers, pars, TC, inner_val(dependent))
         end
     end
@@ -218,10 +218,10 @@ function predict_variate(dependent::ReproductionRate, independent::Union{Length,
     UE0 = offspring_cost(first_stage(lifecycle(o)), pars, trans)
     map(independent.val) do x
         L = structural_length(independent, x, pars)
-        at_length(powers -> TC * κ_R * powers.buffer * L_m^2 / UE0, o, pars, trans, L / L_m)
+        at_length(powers -> TC * κ_R * powers.buffer * L_m^2 / UE0, e, o, pars, trans, L / L_m)
     end
 end
-function predict_growth(f::Number, dependent::WetWeight, independent::Time, o::DEBAnimal, pars, transition_state, TC)
+function predict_growth(f::Number, dependent::WetWeight, independent::Time, e, o::DEBAnimal, pars, transition_state, TC)
     (; f, k_M, L_m, v, ω) = pars
     L_b = transition_state[Birth()].derived.L # cm, length at birth, ultimate
     L_i = ultimate_state(o, pars, transition_state[Female()]).l * L_m
@@ -231,8 +231,8 @@ function predict_growth(f::Number, dependent::WetWeight, independent::Time, o::D
     return map(t -> wet_weight(L_i - (L_i - L_b) * exp(-corrected_time(TC, zero(t), t) / ir_B), f, ω), independent.val)
 end
 # Food that varies over time since birth needs the stage ODEs
-predict_growth(food::AbstractForcing, dependent, independent::Time, o::DEBAnimal, pars, transition_state, TC) =
-    predict_since(food, dependent, TimeSince{Birth}(independent.val), o, pars, transition_state, TC)
+predict_growth(food::AbstractForcing, dependent, independent::Time, e, o::DEBAnimal, pars, transition_state, TC) =
+    predict_since(food, dependent, TimeSince{Birth}(independent.val), e, o, pars, transition_state, TC)
 
 # Sizes of each sex, males with their own parameters
 predict_length(x::Female, o::DEBAnimal, par, transitions) = predict_length(x.val, o, par, transitions[Female()])
@@ -291,56 +291,56 @@ predict_dryweight(x::Fertilization, o::DEBAnimal, par, transitions) = predict_we
 function predict_variate(dependent::CumulativeReproduction, independent::Time, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
     τ_b = trans[Birth()].τ
-    return map(t -> cumulative_reproduction(o, pars, trans, τ_b + corrected_time(TC, zero(t), t) * pars.k_M), independent.val)
+    return map(t -> cumulative_reproduction(e, o, pars, trans, τ_b + corrected_time(TC, zero(t), t) * pars.k_M), independent.val)
 end
 predict_variate(dependent::CumulativeReproduction, independent::TimeSince{Birth}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     predict_variate(dependent, Time(independent.val), e, o, pars, transition_state, TC)
 # Cumulative reproduction at a transition, e.g. lifetime reproduction at Death
 function predict_variate(u::AbstractTransition{<:CumulativeReproduction}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
-    return cumulative_reproduction(o, pars, trans, trans[u].τ)
+    return cumulative_reproduction(e, o, pars, trans, trans[u].τ)
 end
 
 # Observations since any transition, from the stage ODEs
 predict_variate(dependent::Union{Length,WetWeight,OxygenConsumption}, independent::TimeSince, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_since(pars.f, dependent, independent, o, pars, transition_state, TC)
+    predict_since(pars.f, dependent, independent, e, o, pars, transition_state, TC)
 # At constant food
-function predict_since(f::Number, dependent, independent::TimeSince{X}, o::DEBAnimal, pars, transition_state, TC) where X
+function predict_since(f::Number, dependent, independent::TimeSince{X}, e, o::DEBAnimal, pars, transition_state, TC) where X
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     # Age includes the delay before development starts
     delay = delay_since(X, o, pars)
     return map(independent.val) do t
         condition = TimeThreshold(τ_X + corrected_time(TC, delay, t) * pars.k_M)
-        at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, tempcorr_at(TC, t)), o, pars, trans, condition)
+        at_scaled_state((stage, state, τ) -> observed(dependent, stage, state, pars, tempcorr_at(TC, t)), e, o, pars, trans, condition)
     end
 end
 # Food that varies over the time since transition `X`, solved once along the trajectory
-function predict_since(food::AbstractForcing, dependent, independent::TimeSince{X}, o::DEBAnimal, pars, transition_state, TC::Number) where X
+function predict_since(food::AbstractForcing, dependent, independent::TimeSince{X}, e, o::DEBAnimal, pars, transition_state, TC::Number) where X
     trans = transition_state[Female()]
     τ_X = scaled_age_at(X, trans)
     rate = pars.k_M * TC
     τs = map(t -> τ_X + ustrip(NoUnits, rate * (t - delay_since(X, o, pars))), independent.val)
     food_τ = SinceScaledAge(food, τ_X, rate)
-    return observe_after((stage, state) -> observed(dependent, stage, state, pars, TC), X, o, pars, trans, food_τ, τs)
+    return observe_after((stage, state) -> observed(dependent, stage, state, pars, TC), e, X, o, pars, trans, food_τ, τs)
 end
-predict_since(food::AbstractForcing, dependent, independent::TimeSince, o::DEBAnimal, pars, transition_state, TC) =
+predict_since(food::AbstractForcing, dependent, independent::TimeSince, e, o::DEBAnimal, pars, transition_state, TC) =
     throw(ArgumentError("Food and temperature that both vary over time are not supported"))
 # Growth over an interval from an observed size, starting at the age the size is reached
 function predict_variate(dependent::After{<:Any,<:Union{Length,WetWeight}}, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     trans = transition_state[Female()]
     return map(independent.val, _per_observation(dependent.interval, independent.val)) do x, Δt
         l = structural_length(independent, x, pars) / pars.L_m
-        τ = at_scaled_state((stage, state, τ) -> τ, o, pars, trans, LengthThreshold(l))
-        _observe_after_interval(τ, Δt, dependent, o, pars, trans, TC)
+        τ = at_scaled_state((stage, state, τ) -> τ, e, o, pars, trans, LengthThreshold(l))
+        _observe_after_interval(τ, Δt, dependent, e, o, pars, trans, TC)
     end
 end
-function _observe_after_interval(τ::Number, Δt, dependent, o, pars, trans, TC)
+function _observe_after_interval(τ::Number, Δt, dependent, e, o, pars, trans, TC)
     condition = TimeThreshold(τ + Δt * TC * pars.k_M)
-    return at_scaled_state((stage, state, τ) -> observed(dependent.val, state, pars), o, pars, trans, condition)
+    return at_scaled_state((stage, state, τ) -> observed(dependent.val, state, pars), e, o, pars, trans, condition)
 end
 # A size never reached has no growth after it
-_observe_after_interval(u::Unreachable, Δt, dependent, o, pars, trans, TC) = u
+_observe_after_interval(u::Unreachable, Δt, dependent, e, o, pars, trans, TC) = u
 _per_observation(x::AbstractArray, vals) = x
 _per_observation(x, vals) = map(_ -> x, vals)
 # Change in the independent quantity
