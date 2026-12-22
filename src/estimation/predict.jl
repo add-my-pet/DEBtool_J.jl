@@ -47,10 +47,12 @@ function _predict(transitions::Transitions, e, model, par, data, temperature)
     )
 
     # Transitions never reached at the food level of some data, and sizes never reached, fail
-    info = isempty(Flatten.flatten(predictions, Unreachable)) &&
-        all(x -> all(isfinite, x), Flatten.flatten(predictions, Union{Number,AbstractArray}))
+    info = all(_predicted, Flatten.flatten(predictions, Union{Number,AbstractArray,Unreachable}))
     return (; predictions, info)
 end
+_predicted(x::Number) = isfinite(x)
+_predicted(xs::AbstractArray) = all(_predicted, xs)
+_predicted(::Unreachable) = false
 
 """
     predict_at(f, at, x)
@@ -204,8 +206,9 @@ function predict_variate(dependent::OxygenConsumption, independent::Union{Length
     trans = transition_state[Female()]
     map(independent.val) do x
         L = structural_length(independent, x, pars)
-        powers = scaled_powers_at_length(o, pars, trans, L / pars.L_m)
-        oxygen_consumption(powers, pars, TC, inner_val(dependent))
+        at_length(o, pars, trans, L / pars.L_m) do powers
+            oxygen_consumption(powers, pars, TC, inner_val(dependent))
+        end
     end
 end
 # Reproduction rate at a body size, zero before the stage reproduces
@@ -215,8 +218,7 @@ function predict_variate(dependent::ReproductionRate, independent::Union{Length,
     UE0 = offspring_cost(first_stage(lifecycle(o)), pars, trans)
     map(independent.val) do x
         L = structural_length(independent, x, pars)
-        powers = scaled_powers_at_length(o, pars, trans, L / L_m)
-        TC * κ_R * powers.buffer * L_m^2 / UE0
+        at_length(powers -> TC * κ_R * powers.buffer * L_m^2 / UE0, o, pars, trans, L / L_m)
     end
 end
 function predict_growth(f::Number, dependent::WetWeight, independent::Time, o::DEBAnimal, pars, transition_state, TC)
@@ -330,15 +332,22 @@ function predict_variate(dependent::After{<:Any,<:Union{Length,WetWeight}}, inde
     return map(independent.val, _per_observation(dependent.interval, independent.val)) do x, Δt
         l = structural_length(independent, x, pars) / pars.L_m
         τ = at_scaled_state((stage, state, τ) -> τ, o, pars, trans, LengthThreshold(l))
-        condition = TimeThreshold(τ + Δt * TC * pars.k_M)
-        at_scaled_state((stage, state, τ) -> observed(dependent.val, state, pars), o, pars, trans, condition)
+        _observe_after_interval(τ, Δt, dependent, o, pars, trans, TC)
     end
 end
+function _observe_after_interval(τ::Number, Δt, dependent, o, pars, trans, TC)
+    condition = TimeThreshold(τ + Δt * TC * pars.k_M)
+    return at_scaled_state((stage, state, τ) -> observed(dependent.val, state, pars), o, pars, trans, condition)
+end
+# A size never reached has no growth after it
+_observe_after_interval(u::Unreachable, Δt, dependent, o, pars, trans, TC) = u
 _per_observation(x::AbstractArray, vals) = x
 _per_observation(x, vals) = map(_ -> x, vals)
 # Change in the independent quantity
 predict_variate(dependent::Change, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    predict_variate(dependent.val, independent, e, o, pars, transition_state, TC) .- independent.val
+    _change.(predict_variate(dependent.val, independent, e, o, pars, transition_state, TC), independent.val)
+_change(predicted, x) = predicted - x
+_change(u::Unreachable, x) = u
 
 scaled_age_at(::Type{<:Fertilization}, trans, sex=identity) = 0.0
 scaled_age_at(::Type{X}, trans, sex=identity) where X = trans[sex(X())].τ

@@ -33,7 +33,7 @@ end
 Apply `f(stage, state, τ)` to the scaled state and scaled age where `condition` is first reached,
 e.g. a `LengthThreshold` or `TimeThreshold`, in the stage that contains it.
 The state is found by solving the stage ODE from its start until `condition`.
-`transitions` must be for a single sex. Returns NaN if `condition` is never reached.
+`transitions` must be for a single sex. Returns `Unreachable` if `condition` is never reached.
 """
 function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
     stages = map(last, values(lifecycle(o)))
@@ -52,11 +52,13 @@ function _at_scaled_state(f, o, pars, transitions, condition, previous, stages::
         (; sols, states) = simulate(TRANSITION_SIMULATOR, s, mbe, transitions, state, previous.val.τ, (stage => transition,);
             callback=CallbackSet(condition_callback(condition, state), steady_callback()), save_everystep=false, save_start=false)
         sol = last(sols)
-        return f(stage, observed_at(sol.retcode, condition, last(last(states)), last(sol.t))...)
+        return _observe(f, stage, observed_at(sol.retcode, condition, stage, last(last(states)), last(sol.t)))
     else
         return _at_scaled_state(f, o, pars, transitions, condition, transition, Base.tail(stages), Base.tail(trans))
     end
 end
+_observe(f, stage, (state, τ)::Tuple) = f(stage, state, τ)
+_observe(f, stage, u::Unreachable) = u
 # Whether a transition is at or beyond the condition
 reached(c::LengthThreshold, transition) = c.val <= transition.state.l
 reached(c::TimeThreshold, transition) = c.val <= transition.τ
@@ -64,23 +66,19 @@ reached(c::TimeThreshold, transition) = c.val <= transition.τ
 condition_callback(c, template) = ContinuousCallback(CallbackReconstructor((u, t, i) -> distance(c, u.metabolism, t), template), terminate!)
 # The state and time where the condition is reached. At equilibrium the state stays until
 # any later time, but no other condition is reached.
-observed_at(retcode, c, state, τ) = retcode == SciMLBase.ReturnCode.Terminated ? (state, τ) : at_equilibrium(c, state, τ)
-at_equilibrium(c::TimeThreshold, state, τ) = (state, c.val)
-at_equilibrium(c, state, τ) = (_nan_state(state), oftype(τ, NaN))
-_nan(x::Number) = x * NaN
-_nan(x::NamedTuple) = map(_nan, x)
-# The state at a condition that is never reached
-_nan_state(st::NamedTuple) = map(_nan_state, st)
-_nan_state(x::Number) = x * NaN
-_nan_state(x) = x
+observed_at(retcode, c, stage, state, τ) =
+    retcode == SciMLBase.ReturnCode.Terminated ? (state, τ) : at_equilibrium(c, stage, state, τ)
+at_equilibrium(c::TimeThreshold, stage, state, τ) = (state, c.val)
+at_equilibrium(c, stage, state, τ) = Unreachable(stage, c)
 
 """
-    scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l)
+    at_length(f, o::DEBAnimal, pars, transitions::Transitions, l)
 
-Scaled powers at scaled structural length `l`, for the stage that contains it.
+Apply `f(scaled_powers)` to the scaled powers at scaled structural length `l`, in the stage that contains it.
+Returns `Unreachable` if `l` is never reached.
 """
-scaled_powers_at_length(o::DEBAnimal, pars, transitions::Transitions, l) =
-    at_scaled_state((stage, state, τ) -> scaled_powers(stage, state, pars), o, pars, transitions, LengthThreshold(l))
+at_length(f, o::DEBAnimal, pars, transitions::Transitions, l) =
+    at_scaled_state((stage, state, τ) -> f(scaled_powers(stage, state, pars)), o, pars, transitions, LengthThreshold(l))
 
 # Molar volume of gas at 20 °C and 1 bar, as used in AmP
 const MOLAR_GAS_VOLUME = 24.4u"L/mol"

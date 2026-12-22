@@ -155,16 +155,17 @@ of each stage after transition `X` from its state in `transitions`, with
 environmental `food` as a function of scaled age. Later transitions are found
 again, as food may differ from that of `transitions`, so the whole trajectory
 is solved once. `transitions` must be for a single sex.
-Observations before `X` or after death are NaN.
+Observations at ages the solve does not reach are `Unreachable`.
 """
 function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transitions, food, τs) where X
     s = Scaled()
     stages, ends, start = _after(X, map(last, values(lifecycle(o))), values(transitions))
+    all(>=(start.τ), τs) || throw(ArgumentError("Observations before $X"))
     at_start = f(first(stages), stage_entry(s, first(stages), start.state, pars))
-    out = fill(_nan(at_start), length(τs))
+    out = Union{typeof(at_start),Unreachable}[Unreachable(first(stages), TimeThreshold(τ)) for τ in τs]
     out[τs .== start.τ] .= Ref(at_start)
     later = sort(filter(>(start.τ), τs))
-    isempty(later) && return out
+    isempty(later) && return map(identity, out)
     τ_last = last(later)
     mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food), pars)
     state = (; metabolism=start.state, behavior=(;), environment=(;))
@@ -176,7 +177,8 @@ function observe_after(f, ::Type{X}, o::DEBAnimal, pars, transitions::Transition
     for (stage, sol, stage_states) in zip(stages, sols, states), (τ, state) in zip(sol.t, stage_states)
         out[τs .== τ] .= Ref(f(stage, state))
     end
-    return out
+    # The element type of the observations alone, when every age is reached
+    return map(identity, out)
 end
 # Each stage starts with the transition at the same position
 _after(::Type{X}, stages, trans::Tuple{<:X,Vararg}) where X = stages, Base.tail(trans), first(trans).val
