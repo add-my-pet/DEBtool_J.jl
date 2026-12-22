@@ -3,10 +3,13 @@ function initialise_state(mbe::MetabolismBehaviorEnvironment)
     metabolism = initialise_state(mbe.metabolism, mbe)
     behavior = initialise_state(mbe.behavior, mbe)
     environment = initialise_state(mbe.environment, mbe)
-    return (; metabolism, behavior, environment)
+    return _nested_state(metabolism, behavior, environment)
 end
+_nested_state(metabolism, behavior, environment) = (; metabolism, behavior, environment)
+# An egg that never reaches birth has no state
+_nested_state(u::Unreachable, behavior, environment) = u
 initialise_state(o::DEBAnimal, mbe::MetabolismBehaviorEnvironment) =
-    initial_state(Unscaled(), first_stage(lifecycle(o)), mbe.par)
+    initial_state(Unscaled(), first_stage(lifecycle(o)), o, mbe.par)
 function initialise_state(::NullBehavior, mbe::MetabolismBehaviorEnvironment)
     (;)
 end
@@ -17,28 +20,12 @@ function initialise_state(::AbstractEnvironment, ::MetabolismBehaviorEnvironment
     return NamedTuple()
 end
 
-# State at fertilization
-#
-# State variables:
+# Unscaled state variables:
 # - `E`: J, reserve energy
 # - `L`: cm, structural length
 # - `E_H`: J, cumulated energy invested into maturity
 # - `E_R`: J, reproduction buffer
 # - `s_M`: -, acceleration factor, multiplies {p_Am} and v
-function initial_state(::Unscaled, stage::Embryo, par)
-    l_b, info = compute_length(Birth(), par)
-    (; UE0) = initial_scaled_reserve(stage, par, l_b)
-    E_0 = UE0 * par.p_Am # J, energy in egg
-    L = FERTILISATION_SCALED_LENGTH * par.L_m
-    return (; E=E_0, L, E_H=0.0u"J", E_R=0.0u"J", s_M=1.0)
-end
-function initial_state(::Unscaled, stage::Foetus, par)
-    (; g, E_m, L_m) = par
-    s = initial_state(Scaled(), stage, par)
-    L = s.l * L_m
-    E = reserve_density(Scaled(), s, g) * E_m * L^3
-    return (; E, L, E_H=0.0u"J", E_R=0.0u"J", s_M=s.s_M)
-end
 
 # Integrate environment, behavior and metabolism
 function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)

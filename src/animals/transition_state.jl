@@ -32,11 +32,13 @@ _transition_name(t) = string(nameof(typeof(t)))
 # `Base.afoldl` is unrolled rather than recursive, so the growing tuple of states stays inferred
 function compute_transition_state(e::AbstractEstimator, o::DEBAnimal, pars, lifecycle::LifeCycle)
     (fertilization, stage) = first(values(lifecycle))
-    init = ((compute_transition_state(fertilization, stage, pars),), stage)
+    init = _fold_start(compute_transition_state(fertilization, stage, o, pars), stage)
     # The last stage ends with death
     pairs = (Base.tail(values(lifecycle))..., Death() => nothing)
     return _transitions(Base.afoldl((acc, pair) -> _fold_step(acc, pair, e, o, pars), init, pairs...))
 end
+_fold_start(fertilization, stage) = ((fertilization,), stage)
+_fold_start(u::Unreachable, stage) = u
 function _fold_step((states, stage)::Tuple, (transition, next), e, o, pars)
     s = compute_transition_state(stage, transition, e, o, pars, Transitions(states), last(states))
     return _fold_next(s, states, next)
@@ -47,9 +49,11 @@ _fold_next(s, states, next) = ((states..., s), next)
 _fold_next(u::Unreachable, states, next) = u
 _transitions((states, _)::Tuple) = Transitions(states)
 _transitions(u::Unreachable) = u
-# The state at fertilization, from the stage it starts
-compute_transition_state(::Fertilization, stage::AbstractLifeStage, pars) =
-    Fertilization((; state=initial_state(Scaled(), stage, pars), τ=0.0))
+# The state at fertilization is the initial state of the stage it starts
+compute_transition_state(::Fertilization, stage::AbstractLifeStage, o, pars) =
+    _fertilization(initial_state(Scaled(), stage, o, pars))
+_fertilization(state) = Fertilization((; state, τ=0.0))
+_fertilization(u::Unreachable) = u
 ###############################################################################################################
 # Handle Dimorphism: split the transition to Female and Male
 function compute_transition_state(
@@ -117,13 +121,14 @@ _rescale_state(st::NamedTuple, s) =
     merge(st, (; v_H=st.v_H * s^3, u_E=st.u_E * s^3, l=st.l * s, v_R=st.v_R * s^3))
 ###############################################################################################################
 # Any stage => transition without a closed form method for its structure is simulated
-function compute_transition_state(
+compute_transition_state(
     stage::AbstractLifeStage, at::AbstractTransition, e::AbstractEstimator, o::DEBAnimal,
     pars, trans::Transitions, previous::AbstractTransition
-)
-    s = Scaled()
-    return merge_metrics(s, simulate_transition(s, stage, at, o, pars, trans, previous), stage, pars, trans)
-end
+) = simulated_transition_state(stage, at, o, pars, trans, previous)
+
+# The simulated transition, with its age, length and wet weight
+simulated_transition_state(stage, at, o, pars, trans, previous) =
+    merge_metrics(Scaled(), simulate_transition(Scaled(), stage, at, o, pars, trans, previous), stage, pars, trans)
 
 # Simulate `stage` from the `previous` transition at constant food, until it reaches `at`
 function simulate_transition(s::Scaled, stage, at, o, pars, trans, previous)
@@ -181,29 +186,11 @@ _after(::Type{X}, stages, trans::Tuple{}) where X = throw(ArgumentError("No $X t
 # Relative rates of change just above the solver tolerance of 1e-9 are numerical noise
 _steady(u, du) = all(i -> abs(du[i]) <= 1e-8 * max(abs(u[i]), 1.0), eachindex(u))
 
-birth_τ(::Birth, trans, τ) = τ
+# The age at birth, for the time since birth. Before birth there is no time since birth.
+birth_τ(::Union{Hatch,Birth}, trans, τ) = τ
 birth_τ(::AbstractTransition, trans, τ) = trans[Birth()].τ
 ###############################################################################################################
 # Closed form solutions for specific stage structures
-
-# Hatching of an egg embryo, solved with the ODE from the initial reserve.
-# The initial reserve is set by the reserve density at birth, so birth is solved first.
-const EGG_SCALED_LENGTH = 1e-10
-
-# ODE state of a freshly laid egg, with the initial reserve for scaled length at birth `l_b`
-initial_state(::Scaled, stage::AbstractEmbryo, pars, l_b::Number) =
-    (; v_H=0.0, u_E=get_ue0(stage, pars, pars.f, l_b), l=EGG_SCALED_LENGTH, s_M=1.0, v_R=0.0)
-
-function compute_transition_state(
-    stage::Embryo, at::Hatch, e::AbstractEstimator, o::DEBAnimal,
-    pars, trans::Transitions, previous::Fertilization
-)
-    s = Scaled()
-    egg = rebuild(previous, merge(previous.val, (; state=initial_state(s, stage, pars, scaled_age(Birth(), pars, pars.f).l))))
-    return _hatch(simulate_transition(s, stage, at, o, pars, trans, egg), pars)
-end
-_hatch(t::Hatch, pars) = rebuild(t, merge(t.val, (; derived=metrics(t.val.state.l, t.val.τ, t.val.τ, pars))))
-_hatch(u::Unreachable, pars) = u
 
 # Isomorphic embryo developing from an egg
 function compute_transition_state(
@@ -213,7 +200,8 @@ function compute_transition_state(
     (; f, g) = pars
     v_Hb = maturity_threshold(Scaled(), at, pars)
     (; τ, l, info) = scaled_age(at, pars, f)
-    info || return Unreachable(stage, at)
+    # Without a closed form length at birth, the embryo is simulated from the egg
+    info || return simulated_transition_state(stage, at, o, pars, trans, previous)
     # Reserve density at birth equals that of the mother
     state = (; v_H=v_Hb, u_E=f * l^3 / g, l, s_M=1.0, v_R=0.0)
     return Birth((; state, τ, derived=metrics(l, τ, τ, pars)))

@@ -20,28 +20,17 @@
 #   d/dx y = r(x) - y s(x);
 #   with solution y(x) = v(x) \int r(x)/ v(x) dx
 #   and v(x) = exp(- \int s(x) dx).
-# A Newton Raphson scheme is used with Euler integration, starting from an optional initial value. 
-# Replacement of Euler integration by ode23: <get_lb1.html *get_lb1*>,
-#  but that function is much lower.
-# Shooting method: <get_lb2.html *get_lb2*>.
-# Bisection method (via fzero): <get_lb3.html *get_lb3*>.
-# In case of no convergence, <get_lb2.html *get_lb2*> is run automatically as backup.
-# Consider the application of <get_lb_foetus.html *get_lb_foetus*> for an alternative initial value.
+# A Newton Raphson scheme is used with Euler integration.
+# Without convergence the embryo is simulated instead, see `initial_state`.
 function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     v_Hb = maturity_threshold(Scaled(), Birth(), p)
     (; g, k) = p   # g = [E_G] * v/ κ * {p_Am}, energy investment ratio
     # k = k_J/ k_M, ratio of maturity and somatic maintenance rate coeff
     # v_H^b = U_H^b g^2 kM^3/ (1 - κ) v^2; U_H^b = M_H^b/ {J_EAm}
 
-    info = true
-
-    if k == oneunit(k)
-        lb = v_Hb^(1 / 3) # exact solution for k = 1
-        info = true
-        return lb, info
-    end
-    # if isempty(lb0)
-    lb = v_Hb^(1 / 3) # exact solution for k = 1     
+    # Exact solution for k = 1, and the starting value otherwise
+    lb = v_Hb^(1 / 3)
+    k == oneunit(k) && return lb, true     
 
     n = 1000 + round(1000 * max(zero(k), k - oneunit(k)))
     xb = g / (g + eb)
@@ -94,35 +83,9 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
         i = i + 1
     end
 
-    if i == ni || lb < zero(lb) || lb > oneunit(lb) || isnan(norm) || isnan(lb) # no convergence
-        return shoot_lb(g, k, v_Hb, eb, v_Hb^(1 / 3))
-    end
-
-    info == false && @warn "no convergence of l_b"
-
-    return lb, info
-end
-
-# Shooting method for scaled length at birth, as get_lb2 in DEBtool_M.
-# Integrates y(x) = x g u_H / l^3 from x = 0 to x_b for a guess of l_b,
-# and finds the l_b where y(x_b) is the maturity at birth.
-function shoot_lb(g, k, v_Hb, eb, lb0)
-    xb = g / (g + eb)
-    xb3 = cbrt(xb)
-    f1 = incomplete_beta_side(xb)
-    function dy(y, lb, x)
-        l = cbrt(x) / (xb3 / lb - real(incomplete_beta_precalc(x, f1)) / (3g))
-        return l + g - y * (k - x) / (1 - x) * l / g / x
-    end
-    function mismatch(lb)
-        prob = SciMLBase.ODEProblem{false}(dy, zero(lb), (oftype(xb, 1e-10), xb), lb)
-        sol = SciMLBase.solve(prob, Tsit5(); save_everystep=false, reltol=1e-8, abstol=1e-12)
-        SciMLBase.successful_retcode(sol) || return oftype(lb, NaN)
-        return last(sol.u) - xb * g * v_Hb / lb^3
-    end
-    lb = Roots.solve(Roots.ZeroProblem(mismatch, lb0), Roots.Secant())
-    ok = !isnan(lb) && zero(lb) < lb < oneunit(lb)
-    return ok ? (lb, true) : (oftype(lb, NaN), false)
+    # Without convergence the egg is simulated instead, see `initial_state`
+    converged = i < ni && zero(lb) < lb < oneunit(lb) && !isnan(norm)
+    return lb, converged
 end
 # was get_lp1
 function compute_length(at::Puberty, p::NamedTuple, l0::Number)

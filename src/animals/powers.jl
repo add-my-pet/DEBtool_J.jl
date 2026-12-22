@@ -36,23 +36,15 @@ The state is found by solving the stage ODE from its start until `condition`.
 `transitions` must be for a single sex. Returns NaN if `condition` is never reached.
 """
 function at_scaled_state(f, o::DEBAnimal, pars, transitions::Transitions, condition)
-    lc = lifecycle(o)
-    stages = map(last, values(lc))
-    init = Fertilization((; state=initial_state(Scaled(), first_stage(lc), pars, transitions), τ=0.0))
+    stages = map(last, values(lifecycle(o)))
     # Each stage ends with the transition after the one that starts it
-    return _at_scaled_state(f, o, pars, transitions, condition, init, stages, Base.tail(values(transitions)))
+    return _at_scaled_state(f, o, pars, transitions, condition, first(values(transitions)), stages, Base.tail(values(transitions)))
 end
-# Egg embryos start from the initial reserve, set by the length at birth
-initial_state(s::Scaled, stage, pars, transitions::Transitions) = initial_state(s, stage, pars)
-initial_state(s::Scaled, stage::AbstractEmbryo, pars, transitions::Transitions) =
-    initial_state(s, stage, pars, transitions[Birth()].state.l)
 function _at_scaled_state(f, o, pars, transitions, condition, previous, stages::Tuple, trans::Tuple)
     stage, transition = first(stages), first(trans)
     # The last stage contains everything after its start
     if length(stages) == 1 || reached(condition, transition.val)
         s = Scaled()
-        # Egg embryos are solved in closed form, without an ODE state
-        isnothing(previous.val.state) && return _nan(f(stage, transition.val.state, transition.val.τ))
         # A condition reached at the start of the stage never crosses zero in the solve
         reached(condition, previous.val) && return f(stage, stage_entry(s, stage, previous.val.state, pars), previous.val.τ)
         mbe = MetabolismBehaviorEnvironment(o, NullBehavior(), ConstantEnvironment(; food=pars.f), pars)

@@ -212,7 +212,7 @@ end
 function predict_variate(dependent::ReproductionRate, independent::Union{Length,WetWeight}, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC)
     (; κ_R, L_m) = pars
     trans = transition_state[Female()]
-    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), pars, trans[Birth()].state.l)
+    UE0 = offspring_cost(first_stage(lifecycle(o)), pars, trans)
     map(independent.val) do x
         L = structural_length(independent, x, pars)
         powers = scaled_powers_at_length(o, pars, trans, L / L_m)
@@ -246,7 +246,7 @@ predict_wetweight(::Ultimate, o::DEBAnimal, par, transitions) =
     wet_weight(last_stage(lifecycle(o)), ultimate_state(o, par, transitions[Female()]), par)
 # Initial wet weight of an egg or foetus is its reserve, as in AmP
 function predict_wetweight(::Fertilization, o::DEBAnimal, par, transitions)
-    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), par, transitions[Birth()].state.l)
+    UE0 = offspring_cost(first_stage(lifecycle(o)), par, transitions)
     return initial_wet_weight(UE0, par)
 end
 # Reserve dry mass as a volume at the reserve density d_E, at the wet weight density

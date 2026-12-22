@@ -24,11 +24,15 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     lc = lifecycle(metabolism)
     # Each stage ends with the transition that starts the next, the last at death
     ends = (Base.tail(values(transitions(lc)))..., Death())
-    state = initialise_state(mbe)
+    return _simulate_life(s, mbe, lc, ends, initialise_state(mbe))
+end
+function _simulate_life(s, mbe, lc, ends, state)
     start = rebuild(first(transitions(lc)), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
     (; sols) = simulate(s, Unscaled(), mbe, Transitions((start,)), state, first(s.tspan), map(Pair, values(lifestages(lc)), ends))
     return combine_sols!(sols...)
 end
+# An egg that never reaches birth is not simulated
+_simulate_life(s, mbe, lc, ends, u::Unreachable) = u
 
 # Solve each stage from `state` at time `t`, until the transition that ends it.
 # `trans` holds the transitions so far, the last starts the first of `stages`.

@@ -31,7 +31,7 @@ function scaled_age(at::Birth, pars::NamedTuple, eb::Number;
         l, info = compute_length(at, pars; eb)
     end
     # Without a length at birth there is no age at birth
-    isnan(l) && return (; τ=oftype(float(g), NaN), l, info=false)
+    info || return (; τ=oftype(float(g), NaN), l, info)
 
     # TODO explain all of this math
     xb = g / (eb + g)

@@ -1,21 +1,3 @@
-# Initial state at fertilization, from the first life stage.
-# An egg embryo is only solved in closed form, so has no ODE state.
-#
-# State variables:
-# - `v_H`: scaled maturity
-# - `u_E`: scaled reserve, `e * l^3 / g`
-# - `l`: scaled structural length
-# - `s_M`: acceleration factor, multiplies {p_Am} and v
-# - `v_R`: scaled reproduction buffer, scaled as `v_H`
-const FERTILISATION_SCALED_LENGTH = 1e-20
-
-initial_state(::Scaled, ::AbstractLifeStage, par) = nothing
-function initial_state(::Scaled, ::Foetus, par)
-    l = FERTILISATION_SCALED_LENGTH
-    # Reserve density is held at 1 by the mother
-    return (v_H=1e-20, u_E=l^3 / par.g, l, s_M=1.0, v_R=0.0)
-end
-
 reserve_density(::Scaled, state, g) = g * state.u_E / state.l^3
 
 # A foetus grows at the maximum rate, its reserve density is held at 1 by the mother

@@ -15,7 +15,7 @@ function compute_reproduction_rate(
 )
     (; κ, κ_R, k_J, E_Hp, p_Am) = p
     U_Hp = E_Hp / p_Am # cm^2 d, scaled maturity at puberty
-    (; UE0) = initial_scaled_reserve(first_stage, p, trans[Birth()].state.l)
+    UE0 = offspring_cost(first_stage, p, trans)
     SC = scaled_mobilization(morph(adult), p, ultimate_state(model, p, trans[Female()]))
     SR = (1 - κ) * SC - k_J * U_Hp
     return κ_R * SR / UE0
@@ -52,7 +52,7 @@ buffer `v_R` (scaled like maturity) accumulated by the stage ODE.
 """
 function cumulative_reproduction(o::DEBAnimal, pars, transitions::Transitions, τ)
     (; κ_R, maturity_scale, p_Am) = pars
-    (; UE0) = initial_scaled_reserve(first_stage(lifecycle(o)), pars, transitions[Birth()].state.l)
+    UE0 = offspring_cost(first_stage(lifecycle(o)), pars, transitions)
     v_R = at_scaled_state((stage, state, τ) -> state.v_R, o, pars, transitions, TimeThreshold(τ))
     return κ_R * v_R / (maturity_scale * p_Am * UE0)
 end
