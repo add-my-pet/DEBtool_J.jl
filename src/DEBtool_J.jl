@@ -40,6 +40,7 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
 export estimate, simulate, Unreachable
 export DEBSolution, times, states, stage_at, transition_times, time_of_death
 export outputs, powers, mass_fluxes, body_weights, thermodynamics
+export plot_powers, plot_weights, plot_outputs, plot_powers!, plot_weights!, plot_output!
 export AbstractNitrogenWaste, Ammonoletic, Ureotelic, Uricotelic
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V

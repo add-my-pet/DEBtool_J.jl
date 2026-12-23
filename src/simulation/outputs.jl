@@ -161,3 +161,64 @@ function outputs(stage::AbstractLifeStage, state, par, environment, T, t; pressu
         faeces_production=uconvert(u"g/d", J.J_P * w_P),
     )
 end
+
+# Plotting functions, with methods in the Makie extension
+
+"""
+    plot_powers(result::DEBSolution; times, against=:t)
+
+Stacked partition of mobilized reserve `p_C` into somatic maintenance `p_S`,
+growth `p_G`, maturity maintenance `p_J`, and maturation or reproduction `p_R`,
+with assimilation `p_A` as a line. Plotted against time, or against any other
+output, e.g. `against=:W_w` for wet weight. Transitions are marked.
+
+Requires a Makie backend, e.g. `using GLMakie`.
+"""
+function plot_powers end
+
+"""
+    plot_powers!(axis, result::DEBSolution; times, against=:t)
+
+Add the power partition to an existing Makie `Axis`, without a legend,
+to place it in your own figure layout. See [`plot_powers`](@ref).
+"""
+function plot_powers! end
+
+"""
+    plot_weights!(axis, result::DEBSolution; times)
+
+Add the wet-weight partition to an existing Makie `Axis`, without a legend.
+See [`plot_weights`](@ref).
+"""
+function plot_weights! end
+
+"""
+    plot_output!(axis, result::DEBSolution, name; times)
+
+Add one output, or a tuple of outputs with the same units, against time
+to an existing Makie `Axis`. See [`outputs`](@ref).
+"""
+function plot_output! end
+
+"""
+    plot_weights(result::DEBSolution; times)
+
+Stacked partition of wet weight `W_w` into structure `W_V`, reserve `W_E` and
+reproduction buffer `W_R` over time. Transitions are marked.
+
+Requires a Makie backend, e.g. `using GLMakie`.
+"""
+function plot_weights end
+
+"""
+    plot_outputs(result::DEBSolution; times, variables)
+
+The partitions of wet weight and of the powers, then one panel for each of
+`variables`, names of [`outputs`](@ref), against time. A tuple of names with
+the same units shares a panel, e.g. `(:heat, :free_energy_dissipation)`.
+By default: physical length, O₂ consumption, CO₂ production, metabolic water, N-waste,
+food intake, faeces, and heat with free energy dissipation.
+
+Requires a Makie backend, e.g. `using GLMakie`.
+"""
+function plot_outputs end
