@@ -1,7 +1,9 @@
 """
     AbstractTemperatureResponse
 
-Lifespans are used in `lifespan`
+How rates change with body temperature: a correction factor, 1 at `T_ref`, from the
+ThermalPhysiology.jl model given by [`thermal_model`](@ref). A response holds its
+parameters, or is built from the parameters `par`, e.g. `ArrheniusResponse(par)`.
 """
 abstract type AbstractTemperatureResponse end
 
@@ -59,38 +61,17 @@ tempcorr(model::AbstractTemperatureResponse, d::Temperature) =
     tempcorr(model, d.val)
 tempcorr(model::AbstractTemperatureResponse, T::AbstractArray) = 
     tempcorr.((model,), T)
-function tempcorr(model::ArrheniusResponse, T::Number)
-    s_A = _arrenenius_factor(model, T)
-    return s_A
-end
-function tempcorr(model::LowTorporResponse, T::Number)
-    (; T_ref, T_L, T_AL) = model
-    s_A = _arrenenius_factor(model, T)
-    s_L_ratio = _low_ratio(T_ref, T_L, T_AL, T)
-    TC = s_A * ((T <= T_ref) * s_L_ratio + (T > T_ref))
-    return TC
-end
-function tempcorr(model::HighTorporResponse, T::Number)
-    (; T_ref, T_H, T_AH) = model
-    s_A = _arrenenius_factor(model, T)
-    s_H_ratio = _high_ratio(T_ref, T_H, T_AH, T)
-    TC = s_A * ((T >= T_ref) * s_H_ratio + (T < T_ref))
-    return TC
-end
-function tempcorr(model::LowAndHighTorporResponse, T::Number)
-    (; T_ref, T_L, T_AL, T_H, T_AH) = model
-    s_A = _arrenenius_factor(model, T)
-    s_L_ratio = _low_ratio(T_ref, T_L, T_AL, T)
-    s_H_ratio = _high_ratio(T_ref, T_H, T_AH, T)
-    TC = s_A * ((T <= T_ref) * s_L_ratio + (T > T_ref) * s_H_ratio)
-    return TC
-end
+tempcorr(model::AbstractTemperatureResponse, T::Number) =
+    temperature_correction(thermal_model(model), T)
 
-_arrenenius_factor(p, T) = exp(p.T_A / p.T_ref - p.T_A ./ T)
+"""
+    thermal_model(response::AbstractTemperatureResponse)
 
-_low_ratio(T_ref, T_L, T_AL, T) =
-    (1 + exp(T_AL / T_ref - T_AL / T_L)) / (1 + exp(T_AL / T - T_AL / T_L))
-
-_high_ratio(T_ref, T_H, T_AH, T) =
-    (1 + exp(T_AH / T_H - T_AH / T_ref)) / (1 + exp(T_AH / T_H - T_AH / T))
-
+The ThermalPhysiology.jl model of a temperature response, in DEBtool's `tempcorr` form:
+the low-temperature ratio applies at or below `T_ref`, the high-temperature ratio above.
+"""
+thermal_model(r::ArrheniusResponse) = ArrheniusModel(; r.T_A, r.T_ref)
+thermal_model(r::LowTorporResponse) = SharpSchoolDEBLowModel(; r.T_A, r.T_ref, r.T_L, r.T_AL)
+thermal_model(r::HighTorporResponse) = SharpSchoolDEBHighModel(; r.T_A, r.T_ref, r.T_H, r.T_AH)
+thermal_model(r::LowAndHighTorporResponse) =
+    SharpSchoolDEBLowHighModel(; r.T_A, r.T_ref, r.T_L, r.T_AL, r.T_H, r.T_AH)
