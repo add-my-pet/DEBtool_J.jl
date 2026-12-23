@@ -32,8 +32,8 @@ export EstimationData, Univariate, Multivariate, Time, Temperature, Length, Func
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Standard, Accelerated, Hemimetabolous, Holometabolous
 export std, stf, stx, sbp, abj, abp, asj, hep, hex, hax
-export std_animal, stf_animal, stx_animal, sbp_animal, 
-    abj_animal, abp_animal, asj_animal, 
+export std_animal, stf_animal, stx_animal, sbp_animal,
+    abj_animal, abp_animal, asj_animal,
     hep_animal, hex_animal, hax_animal
 
 export estimate, simulate
@@ -66,6 +66,8 @@ include("animals/ode/utils.jl")
 include("animals/ode/scaled.jl")
 include("animals/ode/unscaled.jl")
 
+include("diagrams/graphs.jl")
+
 include("estimation/loss.jl")
 include("estimation/solvers.jl")
 include("estimation/weights.jl")
@@ -76,4 +78,3 @@ include("simulation/simulate.jl")
 include("simulation/traits.jl")
 
 end # module DEBtool_J
-
