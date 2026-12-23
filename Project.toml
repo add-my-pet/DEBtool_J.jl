@@ -20,14 +20,17 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [weakdeps]
+Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 
 [extensions]
+DEBtool_JArrowExt = "Arrow"
 DEBtool_JMakieExt = "Makie"
 
 [compat]
 julia = "1.11"
 Aqua = "0.8"
+Arrow = "2"
 ComponentArrays = "0.15.28"
 DataInterpolations = "8"
 DelimitedFiles = "1.9.1"
@@ -48,6 +51,7 @@ Unitful = "1"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"
 MAT = "23992714-dd62-5051-b70f-ba57cb901cac"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
@@ -55,4 +59,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 ModelParameters = {url = "https://github.com/rafaqz/ModelParameters.jl", rev = "consts"}
 
 [targets]
-test = ["Aqua", "MAT", "Makie", "Test"]
+test = ["Aqua", "Arrow", "MAT", "Makie", "Test"]

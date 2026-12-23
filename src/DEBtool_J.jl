@@ -40,6 +40,7 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
 export estimate, simulate, Unreachable
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
+export DEBTraitDB, TraitQuery, available_traits, materialize, trait_rows
 
 include("simulation/environment.jl")
 include("simulation/behavior.jl")
@@ -75,6 +76,8 @@ include("estimation/weights.jl")
 include("estimation/pseudodata.jl")
 include("estimation/predict.jl")
 include("estimation/reachable.jl")
+include("traitdb/query.jl")
+include("traitdb/materialize.jl")
 
 include("simulation/simulate.jl")
 include("simulation/traits.jl")
