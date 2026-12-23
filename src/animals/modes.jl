@@ -72,13 +72,23 @@ Model behavior follows from the structure of the `lifecycle`.
     `NoDevelopmentDelay()` by default.
 - `reproduction`: how the reproduction buffer becomes offspring, see
     [`AbstractReproduction`](@ref). `BufferReproduction()` by default.
+- `food`: what the environment's `food` is, see [`AbstractFood`](@ref).
+    `ScaledFood()` by default.
+- `stomach`: whether food is stored before assimilation, see [`AbstractStomach`](@ref).
+    `NoStomach()` by default.
+- `starvation`: what pays maintenance when mobilization cannot, see
+    [`AbstractStarvation`](@ref). `NoStarvationRule()` by default.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay,R<:AbstractReproduction} <: AbstractDEBAnimal
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay,
+    R<:AbstractReproduction,F<:AbstractFood,S<:AbstractStomach,ST<:AbstractStarvation} <: AbstractDEBAnimal
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
     convention::C = Consistent()
     developmentdelay::DD = NoDevelopmentDelay()
     reproduction::R = BufferReproduction()
+    food::F = ScaledFood()
+    stomach::S = NoStomach()
+    starvation::ST = NoStarvationRule()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
@@ -89,6 +99,29 @@ convention(model::DEBAnimal) = model.convention
 development_delay(model::DEBAnimal, par) = development_delay(model.developmentdelay, par)
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
 reproduction(model::DEBAnimal) = model.reproduction
+food_model(model::DEBAnimal) = model.food
+stomach(model::DEBAnimal) = model.stomach
+starvation(model::DEBAnimal) = model.starvation
+
+# The parts of an animal that its rates read, without its life cycle
+@kwdef struct RateComponents{F<:AbstractFood,S<:AbstractStomach,ST<:AbstractStarvation,R<:AbstractReproduction}
+    food::F = ScaledFood()
+    stomach::S = NoStomach()
+    starvation::ST = NoStarvationRule()
+    reproduction::R = BufferReproduction()
+end
+RateComponents(model::DEBAnimal) =
+    RateComponents(food_model(model), stomach(model), starvation(model), reproduction(model))
+food_model(c::RateComponents) = c.food
+stomach(c::RateComponents) = c.stomach
+starvation(c::RateComponents) = c.starvation
+reproduction(c::RateComponents) = c.reproduction
+
+# Parameters the rates of the components read, beyond those of the animal's own rates
+component_parameters(c::RateComponents, par) = merge(
+    map(component -> parameter_subset(par, component_parameter_names(component)),
+        (c.food, c.stomach, c.starvation, c.reproduction))...)
+parameter_subset(par, names) = NamedTuple{names}(map(name -> getproperty(par, name), names))
 # chemicalcomposition(model::DEBAnimal) = model.chemicalcomposition
 # structures(model::DEBAnimal) = model.structures
 # reserves(model::DEBAnimal) = model.reserves

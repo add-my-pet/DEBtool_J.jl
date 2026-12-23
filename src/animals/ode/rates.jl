@@ -145,5 +145,5 @@ end
 function stage_entry(::Unscaled, stage::Pupa, state, par)
     (; κ_V, E_G, L_m) = par
     E = state.E + κ_V * E_G * state.L^3
-    return merge(state, (; E_H=zero(state.E_H), E, L=FERTILISATION_SCALED_LENGTH * L_m))
+    return restart_length_record(merge(state, (; E_H=zero(state.E_H), E, L=FERTILISATION_SCALED_LENGTH * L_m)))
 end

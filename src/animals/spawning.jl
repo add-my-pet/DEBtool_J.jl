@@ -38,8 +38,9 @@ Adds the state variable `N`, the cumulative number of offspring released.
 - `maternal_effect`: see [`AbstractMaternalEffect`](@ref).
 - `trigger`: [`BufferTrigger`](@ref) or [`ExternalTrigger`](@ref).
 
-Clutches are released only while the environment's `breeding` signal exceeds 0.5,
-or always without one.
+Clutches are released only while the environment's `breeding` signal exceeds 0.5
+(or always, without one), while eggs would be viable (see [`viable_eggs`](@ref)), and, with [`BufferFirst`](@ref),
+not while the buffer pays maintenance unless `spawning=true`.
 """
 @kwdef struct Spawning{B,D,M,T} <: AbstractReproduction
     clutch_size::Int = 1
@@ -318,12 +319,8 @@ function check_parameters(component, par)
 end
 
 
-# Parameters the rates of `reproduction` read, beyond those of the mother's rates
-reproduction_parameters(::BufferReproduction, par) = (;)
-function reproduction_parameters(r::Spawning, par)
-    names = (:k_M, required_parameters(r)...)
-    return NamedTuple{names}(map(name -> getproperty(par, name), names))
-end
+component_parameter_names(::BufferReproduction) = ()
+component_parameter_names(r::Spawning) = (:k_M, required_parameters(r)...)
 
 release_maturity(d::InternalDevelopment, par) = maturity_threshold(Unscaled(), d.release, par)
 supply_level(d::InternalDevelopment, par) = supply_level(d.supply, par)
@@ -538,8 +535,44 @@ function experienced_environment(state, stage, mbe, t)
     _, environment = rates(Unscaled(), state.behavior, rebuild(stage, nothing), mbe.behavior, mbe, t)
     return environment
 end
-breeding_now(u, stage, integrator, t) =
-    is_breeding(experienced_environment(u, stage, integrator.p.val, t), t)
+# Breeding, and not holding back offspring while starving
+function may_spawn(u, stage, integrator, t)
+    mbe = integrator.p.val
+    environment = experienced_environment(u, stage, mbe, t)
+    is_breeding(environment, t) || return false
+    (; components) = mbe
+    return !withholds_spawning(starvation(components), components, stage, u.metabolism, mbe.par, environment, t)
+end
+
+"""
+    viable_eggs(maternal_effect, par)
+
+A callable `state -> Bool`: whether eggs made now would reach birth. With
+[`MaternalReserveDensity`](@ref), needs `e l_b² (g + l_b) / (g + e) > k v_Hb`
+(Kooijman 2010, comments on section 2.9); otherwise always true.
+"""
+viable_eggs(::AbstractMaternalEffect, par) = Returns(true)
+function viable_eggs(::MaternalReserveDensity, par)
+    e_min = minimum_viable_reserve_density(par)
+    return state -> maternal_reserve_density(state, par) > e_min
+end
+function minimum_viable_reserve_density(par)
+    (; g, k) = par
+    v_Hb = maturity_threshold(Scaled(), Birth(), par)
+    # Where birth length cannot be found, eggs are taken as not viable
+    function margin(e)
+        l_b = try
+            first(compute_length(Birth(), par; eb=e))
+        catch
+            return -one(e)
+        end
+        return e * l_b^2 * (g + l_b) / (g + e) - k * v_Hb
+    end
+    e_low = 1e-3
+    margin(e_low) > 0 && return 0.0
+    margin(1.0) > 0 || throw(ArgumentError("eggs are not viable even at maximum reserve density"))
+    return find_zero(margin, (e_low, 1.0), Bisection())
+end
 
 # An event when `distance` crosses zero while `allowed`; the discrete callback
 # catches thresholds passed while not allowed.
@@ -574,22 +607,25 @@ end
 
 spawning_callback(::ExternalTrigger, r, stage, par, template) = CallbackSet()
 spawning_callback(::BufferTrigger, r::Spawning, stage, par, template) =
-    spawning_callback(r.batch, r, offspring_cost_function(r.development, r.maternal_effect, par), stage, par, template)
+    spawning_callback(r.batch, r, offspring_cost_function(r.development, r.maternal_effect, par),
+        viable_eggs(r.maternal_effect, par), stage, par, template)
 # A clutch is ovulated when the buffer can pay for it
-function spawning_callback(::NoBatch, r::Spawning, cost_at, stage, par, template)
+function spawning_callback(::NoBatch, r::Spawning, cost_at, viable, stage, par, template)
     n = float(r.clutch_size)
     distance(u, t, integrator) =
         ustrip(u"J", reproductive_energy(r, u.metabolism, par) - n * cost_at(u.metabolism).cost)
-    allowed(u, t, integrator) = !carrying(r.development, u.metabolism) && breeding_now(u, stage, integrator, t)
+    allowed(u, t, integrator) = !carrying(r.development, u.metabolism) && viable(u.metabolism) &&
+        may_spawn(u, stage, integrator, t)
     affect(u) = merge(u, (; metabolism=ovulate(r, u.metabolism, par, n, cost_at(u.metabolism).E_0)))
     return gated_callback(distance, allowed, affect, template)
 end
 # A batch is spawned when complete, or, with a scaled size, when the buffer runs out
-function spawning_callback(b::BatchPreparation, r::Spawning, cost_at, stage, par, template)
+function spawning_callback(b::BatchPreparation, r::Spawning, cost_at, viable, stage, par, template)
     spawn(m) = ovulate(r, m, par, batch_eggs(b.size, r, m, cost_at(m).cost), cost_at(m).E_0)
     full(u, t, integrator) = ustrip(u"J", u.metabolism.E_B -
         batch_size(b.size, r, u.metabolism, par, cost_at(u.metabolism).cost))
-    not_carrying(u, t, integrator) = !carrying(r.development, u.metabolism) && breeding_now(u, stage, integrator, t)
+    not_carrying(u, t, integrator) = !carrying(r.development, u.metabolism) && viable(u.metabolism) &&
+        may_spawn(u, stage, integrator, t)
     spawn_full(u) = merge(u, (; metabolism=spawn(u.metabolism)))
     return CallbackSet(
         gated_callback(full, not_carrying, spawn_full, template),

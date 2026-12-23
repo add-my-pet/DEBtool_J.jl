@@ -74,7 +74,7 @@ end
     o = outputs(result, t)
     @test o.offspring_W_w > 0u"g" && o.offspring_O2_consumption > 0u"ml/hr" && o.offspring_p_D > 0u"J/d"
     @test o.reproduction_overhead ≈ (1 - sp.κ_R) * o.p_R
-    @test o.W_w ≈ o.W_V + o.W_E + o.W_R + o.offspring_W_w
+    @test o.W_w ≈ o.W_V + o.W_E + o.W_R + o.W_s + o.offspring_W_w
     # Less the offspring's share, the mother's own fluxes
     molar_volume = Unitful.R * u"K"(25.0u"°C") / 1u"atm"
     @test o.O2_consumption - o.offspring_O2_consumption ≈ uconvert(u"ml/hr", -o.J_O * molar_volume)
