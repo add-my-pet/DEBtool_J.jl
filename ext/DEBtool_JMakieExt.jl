@@ -79,7 +79,6 @@ end
 const POWER_COLORS = (
     p_S=:deepskyblue, p_G=:gold, p_J=:seagreen3, maturation=:palegreen, reproduction=:tomato,
 )
-const WEIGHT_COLORS = (W_V=:darkgreen, W_E=:grey70, W_R=:pink)
 const OUTPUT_COLORS = (:darkgreen, :darkorange, :purple, :steelblue)
 
 # Powers stacked by p_R destination: maturation before puberty, the buffer after
@@ -108,13 +107,20 @@ end
 _powers_axis(position, xlabel) =
     Axis(position; xlabel, ylabel="power (J/d)", title="Partition of mobilized reserve p_C")
 
-const WEIGHT_NAMES = (:W_V, :W_E, :W_R)
-const WEIGHT_LABELS = ["structure W_V", "reserve W_E", "reproduction buffer W_R"]
+# Layers of wet weight, those present in the outputs
+const WEIGHT_LAYERS = (
+    W_V=("structure W_V", :darkgreen), W_E=("reserve W_E", :grey70),
+    W_R=("reproduction buffer W_R", :pink), offspring_W_w=("retained offspring", :orchid),
+)
+_weight_names(output) = filter(name -> hasproperty(output, name), keys(WEIGHT_LAYERS))
 
 function _draw_weights!(axis, data)
     x = lift(d -> _values(:t, d.output_series), data)
-    layers = lift(d -> [ustrip.(u"g", getproperty.(d.output_series, name)) for name in WEIGHT_NAMES], data)
-    bands, total = _draw_stacked_bands!(axis, x, layers, WEIGHT_LABELS, collect(WEIGHT_COLORS))
+    names = _weight_names(first(data[].output_series))
+    layers = lift(d -> [ustrip.(u"g", getproperty.(d.output_series, name)) for name in names], data)
+    labels = [first(WEIGHT_LAYERS[name]) for name in names]
+    colors = [last(WEIGHT_LAYERS[name]) for name in names]
+    bands, total = _draw_stacked_bands!(axis, x, layers, labels, colors)
     transitions = _draw_transitions!(axis, data, :t; label_height=lift(_finite_maximum, total))
     return (; bands, transitions)
 end
@@ -125,8 +131,12 @@ _weights_axis(position) =
 const OUTPUT_TITLES = Dict(
     :L => "structural length L", :L_w => "physical length L_w",
     :q => "ageing acceleration q", :h_A => "hazard rate h_A", :S => "survival S",
+    :E_R => "reproduction buffer E_R",
+    :p_D => "dissipation p_D", :reproduction_overhead => "reproduction overhead (1 - κ_R) p_R",
+    :N => "offspring released N", :n_e => "offspring retained n_e", :E_B => "batch E_B",
 )
-_title(name::Symbol) =
+_title(name::Symbol) = startswith(string(name), "offspring_") ?
+    "retained offspring " * _title(Symbol(chopprefix(string(name), "offspring_"))) :
     get(OUTPUT_TITLES, name, replace(string(name), "CO2" => "CO₂", "O2" => "O₂", "_" => " "))
 _title(names::Tuple) = join(map(_title, names), " and ")
 
@@ -319,12 +329,13 @@ _temperature_response(metabolism, par) =
 function _rebuild_environment(environment::ConstantEnvironment, metabolism, par, settings)
     temperature = haskey(settings, :temperature) ? u"K"(settings.temperature * u"°C") : environment.temperature
     food = get(settings, :food, environment.food)
-    return ConstantEnvironment(; temperature, food, temperatureresponse=_temperature_response(metabolism, par))
+    return ConstantEnvironment(; temperature, food, environment.breeding,
+        temperatureresponse=_temperature_response(metabolism, par))
 end
 function _rebuild_environment(environment::Environment, metabolism, par, settings)
-    (; time, temperature, food, interpolators) = environment
+    (; time, temperature, food, breeding, interpolators) = environment
     interpolation = DEBtool_J.basetypeof(interpolators.temperature)
-    return Environment(; time, temperature, food, interpolation,
+    return Environment(; time, temperature, food, breeding, interpolation,
         temperatureresponse=_temperature_response(metabolism, par))
 end
 

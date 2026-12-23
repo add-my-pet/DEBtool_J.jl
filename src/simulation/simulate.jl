@@ -20,6 +20,7 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     (; metabolism, behavior, environment, par) = mbe
     # Remove any ModelParameters Model or Param wrappers, add compound parameters
     par = all_parameters(metabolism, stripparams(par))
+    check_parameters(reproduction(metabolism), par)
     mbe = MetabolismBehaviorEnvironment(metabolism, behavior, environment, par)
     lc = lifecycle(metabolism)
     # Each stage ends with the transition that starts the next, the last at death
@@ -202,8 +203,11 @@ _simulate_next(d::Death, s, scaling, sr, mbe, t, start, trans, sols, rest...; kw
 # The ODE sees only the environment, behavior and the parameters of the rates, not the animal,
 # so each stage compiles once for all species
 ode_parameters(s::Scaled, mbe) = (; mbe.behavior, mbe.environment, par=rate_parameters(s, mbe.par))
-ode_parameters(s::Unscaled, mbe) = (; mbe.behavior, mbe.environment,
-    aging_start=aging_start(lifecycle(mbe.metabolism)), par=rate_parameters(s, mbe.par))
+function ode_parameters(s::Unscaled, mbe)
+    r = reproduction(mbe.metabolism)
+    return (; mbe.behavior, mbe.environment, aging_start=aging_start(lifecycle(mbe.metabolism)), reproduction=r,
+        par=merge(rate_parameters(s, mbe.par), reproduction_parameters(r, mbe.par)))
+end
 rate_parameters(::Scaled, par) = (; par.g, par.k, par.l_T, s_F=foetal_supply(par))
 rate_parameters(::Unscaled, par) =
     (; par.p_Am, par.v, par.p_M, par.k_J, par.κ, par.κ_G, par.E_G, par.E_m, par.g, par.L_m, par.h_a, par.s_G, s_F=foetal_supply(par))

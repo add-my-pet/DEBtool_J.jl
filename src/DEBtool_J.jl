@@ -23,7 +23,7 @@ export Simulator
 export DEBAnimal
 export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
 export LifeCycle, LifeStages, Transitions, Dimorphic
-export Fertilization, Hatch, Birth, Weaning, Puberty, Settlement, Maturity, Ultimate, Death, Moult, Pupation, Emergence, Onset, Metamorphosis
+export Fertilization, Hatch, Oviposition, Birth, Weaning, Puberty, Settlement, Maturity, Ultimate, Death, Moult, Pupation, Emergence, Onset, Metamorphosis
 export AbstractEmbryo, Embryo, FreeEmbryo, Foetus, Baby, Juvenile, Larva, Shrinking, MaturityLevel, FixedDuration, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
@@ -33,6 +33,12 @@ export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, L
 export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
 export Consistent, MatlabCompatible, DevelopmentDelay, NoDevelopmentDelay
+export BufferReproduction, Spawning, NoBatch, BatchPreparation, ScaledBatchSize, ClutchBatchSize
+export OverheadOnAllocation, OverheadOnConversion, reproduction_overhead
+export Oviparity, InternalDevelopment, EggRetention, Ovoviviparity, Viviparity, NoSupply, MaternalSupply
+export MaternalReserveDensity, FoodReserveDensity, FixedEggEnergy
+export BufferTrigger, ExternalTrigger
+export egg_energy, reproductive_energy, ovulate, update_state!
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
@@ -60,6 +66,7 @@ include("estimation/forcing.jl")
 
 # TODO rethink how estimation/simulation are separated in animals folder
 include("animals/lifestages.jl")
+include("animals/spawning.jl")
 include("animals/modes.jl")
 include("animals/ode/utils.jl")
 include("animals/transition_state.jl")

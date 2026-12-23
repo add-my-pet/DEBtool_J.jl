@@ -124,6 +124,15 @@ Everything known about the organism at time `t`, as a `NamedTuple` with units:
     - `respiratory_quotient`: `J_C / -J_O`
     - `metabolic_water`, `N_waste_production`: g/d
     - `food_intake`, `faeces_production`: dry weight, g/d
+- with [`Spawning`](@ref): `N`, offspring released
+
+Weights, heat, free energy, gases, metabolic water and N-waste are those of the
+animal as observed, including offspring retained by [`InternalDevelopment`](@ref).
+Their share, totalled over the retained offspring, is given with the prefix `offspring_`,
+e.g. `offspring_W_w` and `offspring_O2_consumption`: subtract it for the mother alone.
+Powers and mass fluxes are the mother's; `reproduction_overhead` is her indirect cost
+of reproduction (see [`reproduction_overhead`](@ref)), included in `p_D`, and `offspring_p_D` the retained
+offspring's own dissipation (Jusup et al. 2026).
 
 With a vector of times, returns a vector of `NamedTuple`s.
 """
@@ -137,29 +146,67 @@ function outputs(result::DEBSolution, t::Number; pressure=1u"atm")
     # The environment as experienced after behaviour, as in the ODE
     _, experienced = rates(Unscaled(), state.behavior, rebuild(stage, nothing), behavior, result.mbe, t)
     T = getattime(environment, :temperature, t)
-    return outputs(stage, state.metabolism, par, experienced, T, t * time_units(result); pressure)
+    return outputs(stage, state.metabolism, par, experienced, T, t * time_units(result);
+        pressure, reproduction=reproduction(result.mbe.metabolism))
 end
-function outputs(stage::AbstractLifeStage, state, par, environment, T, t; pressure=1u"atm")
+function outputs(stage::AbstractLifeStage, state, par, environment, T, t;
+    pressure=1u"atm", reproduction=BufferReproduction()
+)
     p = powers(stage, state, par, environment, ustrip(t))
+    # Dissipate the reproduction overhead when `reproduction` says
+    overhead = reproduction_overhead(reproduction, stage, state, p.p_R, par, environment, ustrip(t))
+    p = merge(p, (; p_D=p.p_D - allocation_overhead(allocation(stage), p.p_R, par.κ_R) + overhead))
     J = mass_fluxes(from_food(stage, p), par)
-    thermo = thermodynamics(J, par, T)
-    (; w_X, w_P, w_M) = par
+    (; w_X, w_P) = par
     molar_volume = Unitful.R * T / pressure       # ideal gas
-    _, w_H2O, _, w_N = w_M # molar masses of CO₂, H₂O, O₂, N-waste
+    own = (; body_weights(state, par)..., observables(J, par, T, molar_volume)...)
+    offspring, offspring_powers = offspring_outputs(reproduction, state, par, environment, T, t, molar_volume)
+    observed = merge(own, map(+, NamedTuple{keys(offspring)}(own), offspring))
     return (;
-        t, state..., L_w=state.L / par.del_M, body_weights(state, par)..., p..., J...,
+        t, state..., L_w=state.L / par.del_M, p...,
+        reproduction_overhead=overhead, J..., observed...,
+        respiratory_quotient=observed.CO2_production / observed.O2_consumption,
+        food_intake=uconvert(u"g/d", -J.J_X * w_X),
+        faeces_production=uconvert(u"g/d", J.J_P * w_P),
+        _prefixed(Val(:offspring_), offspring)..., _prefixed(Val(:offspring_), offspring_powers)...,
+    )
+end
+
+# Heat, free energy, gases at body temperature `T`, metabolic water and N-waste from mass fluxes `J`
+function observables(J, par, T, molar_volume)
+    thermo = thermodynamics(J, par, T)
+    _, w_H2O, _, w_N = par.w_M # molar masses of CO₂, H₂O, O₂, N-waste
+    return (;
         heat=uconvert(u"W", thermo.heat),
         free_energy_dissipation=uconvert(u"W", thermo.free_energy_dissipation),
         entropy_production=uconvert(u"W/K", thermo.entropy_production),
         free_energy_storage=uconvert(u"W", thermo.free_energy_storage),
         O2_consumption=uconvert(u"ml/hr", -J.J_O * molar_volume),
         CO2_production=uconvert(u"ml/hr", J.J_C * molar_volume),
-        respiratory_quotient=J.J_C / -J.J_O,
         metabolic_water=uconvert(u"g/d", J.J_H * w_H2O),
         N_waste_production=uconvert(u"g/d", J.J_N * w_N),
-        food_intake=uconvert(u"g/d", -J.J_X * w_X),
-        faeces_production=uconvert(u"g/d", J.J_P * w_P),
     )
+end
+
+@generated _prefixed(::Val{P}, x::NamedTuple{K}) where {P,K} =
+    :(NamedTuple{$(map(k -> Symbol(P, k), K))}(values(x)))
+
+# Retained offspring, kept separate from the mother (Jusup et al. 2026): their
+# weights and observables, then their dissipation, totalled
+offspring_outputs(::AbstractReproduction, state, par, environment, T, t, molar_volume) = (;), (;)
+offspring_outputs(r::Spawning, state, par, environment, T, t, molar_volume) =
+    offspring_outputs(r.development, state, par, environment, T, t, molar_volume)
+offspring_outputs(::Oviparity, state, par, environment, T, t, molar_volume) = (;), (;)
+function offspring_outputs(d::InternalDevelopment, state, par, environment, T, t, molar_volume)
+    offspring = offspring_state(state)
+    TC = getattime(environment, :tempcorrection, ustrip(t))
+    supplied = ConstantEnvironment(; tempcorrection=TC, food=supply_level(d, par))
+    p = powers(Juvenile(), offspring, par, supplied, nothing)
+    # Supply transfers reserve, not food
+    J = mass_fluxes(merge(p, (; p_A=zero(p.p_A))), par)
+    (; W_w, W_d) = body_weights(merge(offspring, (; E_R=zero(offspring.E))), par)
+    total(x) = state.n_e > 0 ? state.n_e * x : zero(x)
+    return map(total, (; W_w, W_d, observables(J, par, T, molar_volume)...)), (; p_D=total(p.p_D))
 end
 
 # Plotting functions, with methods in the Makie extension
@@ -203,8 +250,8 @@ function plot_output! end
 """
     plot_weights(result::DEBSolution; times)
 
-Stacked partition of wet weight `W_w` into structure `W_V`, reserve `W_E` and
-reproduction buffer `W_R` over time. Transitions are marked.
+Stacked partition of wet weight `W_w` into structure `W_V`, reserve `W_E`,
+reproduction buffer `W_R` and retained offspring over time. Transitions are marked.
 
 Requires a Makie backend, e.g. `using GLMakie`.
 """
