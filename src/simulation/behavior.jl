@@ -26,8 +26,6 @@ abstract type AbstractTemperatureRegulation end
 
 struct NullBehavior <: AbstractBehavior end
 
-initialise_state(::NullBehavior) = ()
-
 struct BurrowTemperatureRegulation{T} <: AbstractTemperatureRegulation
     burrowat::T
     emergeat::T

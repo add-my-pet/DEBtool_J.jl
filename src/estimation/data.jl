@@ -1,7 +1,7 @@
 abstract type AbstractEstimationData end
 
 @kwdef struct EstimationFields{TSC,TSB,L,WW,DW,R,D,G,V,P} <: AbstractEstimationData
-    timesincefertilisation::TSC = nothing
+    timesincefertilization::TSC = nothing
     timesincebirth::TSB = nothing
     length::L = nothing
     wetweight::WW = nothing
@@ -14,7 +14,7 @@ abstract type AbstractEstimationData end
 end
 function Base.show(io::IO, ef::EstimationFields)
     println(io, "EstimationFields(;")
-    isnothing(ef.timesincefertilisation) || println(io, "    timesincefertilisation = "    , ef.timesincefertilisation, ",")
+    isnothing(ef.timesincefertilization) || println(io, "    timesincefertilization = "    , ef.timesincefertilization, ",")
     isnothing(ef.timesincebirth) || println(io, "    timesincebirth = "    , ef.timesincebirth, ",")
     isnothing(ef.length) || println(io, "    length = "    , ef.length, ",")
     isnothing(ef.wetweight) || println(io, "    wetweight = "    , ef.wetweight, ",")
@@ -41,7 +41,7 @@ A wrapper for all data used to estimate model parameters in [`estimate`](@ref).
 # Keywords
 
 - `temperature`:
-- `timesincefertilisation`:
+- `timesincefertilization`:
 - `timesincebirth`:
 - `length`:
 - `wetweight`:
@@ -71,7 +71,8 @@ function EstimationData(;
         weights = defaultweights(EstimationFields(; raw_kw...))
     end
     weightless_kw = map(raw_kw) do kw
-        Flatten.modify(x -> x.val, kw, Weighted)
+        # Arrays hold values, not wrappers, so they are not searched
+        Flatten.modify(x -> x.val, kw, Weighted, AbstractArray)
     end
     data = EstimationFields(; weightless_kw...)
     return EstimationData(temperature, data, weights)
@@ -137,6 +138,20 @@ struct Time{T} <: Data
     val::T
 end
 """
+    TimeSince{X} <: Data
+
+    TimeSince{X}(data)
+
+Wrapper for time data since transition `X`, e.g. `TimeSince{Settlement}`
+or `TimeSince{Fertilization}` for age. Usually the `independent` argument
+to `Univariate` or `Multivariate` datasets. Plain `Time` is time since `Birth`.
+"""
+struct TimeSince{X,T} <: Data
+    val::T
+end
+TimeSince{X}(val::T) where {X,T} = TimeSince{X,T}(val)
+ConstructionBase.constructorof(::Type{<:TimeSince{X}}) where {X} = TimeSince{X}
+"""
     DryWeight <: Data
 
     DryWeight(data)
@@ -154,6 +169,60 @@ end
 Wrapper for wet weight data.
 """
 struct WetWeight{T} <: Data
+    val::T
+end
+"""
+    OxygenConsumption <: Data
+
+    OxygenConsumption(data)
+
+Wrapper for O2 consumption rate data, e.g. in ml/h.
+
+Usually the `dependent` of a `Univariate` with `WetWeight` independent,
+e.g. `Univariate(WetWeight(34.6u"g"), OxygenConsumption(64.7u"ml/hr"))`.
+"""
+struct OxygenConsumption{T} <: Data
+    val::T
+end
+"""
+    GonadoSomaticIndex <: Data
+
+    GonadoSomaticIndex(data)
+
+Wrapper for gonado-somatic index data: the energy in the reproduction buffer
+accumulated at ultimate size, as a fraction of the energy in the body.
+
+Usually the `dependent` of a `Univariate` with the accumulation `Time` independent,
+e.g. `Univariate(Time(365.0u"d"), GonadoSomaticIndex(0.08))`.
+"""
+struct GonadoSomaticIndex{T} <: Data
+    val::T
+end
+"""
+    ReproductionRate <: Data
+
+    ReproductionRate(data)
+
+Wrapper for reproduction rate data, e.g. in offspring per year.
+
+Usually the `dependent` of a `Univariate` with `Length` or `WetWeight` independent,
+e.g. fecundity at length `Univariate(Length(u"cm"), ReproductionRate(u"yr^-1"), data)`.
+"""
+struct ReproductionRate{T} <: Data
+    val::T
+end
+"""
+    CumulativeReproduction <: Data
+
+    CumulativeReproduction(data)
+
+Wrapper for cumulative reproduction data, the number of offspring since birth.
+
+The `dependent` of a `Univariate` with `Time` since birth independent,
+or wrapped in a transition for the number at that transition, e.g.
+lifetime reproduction `Death(CumulativeReproduction(1200.0))`.
+"""
+struct CumulativeReproduction{T} <: Data
     val::T
 end
 """
@@ -180,6 +249,39 @@ struct Period{A,B,T} <: Data
 end
 Period{A,B}(val::T) where {A,B,T} = Period{A,B,T}(val)
 ConstructionBase.constructorof(::Type{<:Period{A,B}}) where {A,B} = Period{A,B}
+"""
+    After(interval, val)
+
+Wrapper for data observed `interval` after the independent variable was observed,
+e.g. final length after a growth interval. `interval` may be a single time
+or a vector of times, one per observation.
+
+# Example
+
+```julia
+Univariate(Length(u"cm"), After(61.0u"d", Length(u"cm")), data)
+```
+"""
+struct After{I,V} <: Data
+    interval::I
+    val::V
+end
+rebuild(a::After, val) = After(a.interval, val)
+"""
+    Change(val)
+
+Wrapper for the change in a quantity relative to the independent variable,
+e.g. growth in length over an interval given initial length.
+
+# Example
+
+```julia
+Univariate(Length(u"cm"), Change(After(517.0u"d", Length(u"cm"))), data)
+```
+"""
+struct Change{V} <: Data
+    val::V
+end
 
 # TODO: can we just use Multivariate for everything?
 struct Univariate{I<:Data,D<:Union{Data,Sex}} <: Data
@@ -236,29 +338,104 @@ end
 
 abstract type DataContext{X,V} <: Data end
 """
+    ExperimentalCondition{X,V} <: DataContext{X,V}
+
+Abstract supertype for conditions of an observation that differ
+from the defaults, such as temperature or food level.
+"""
+abstract type ExperimentalCondition{X,V} <: DataContext{X,V} end
+
+"""
     AtTemperature(temperature, val)
 
-A wrapper type to specify that observed data was at a different 
+A wrapper type to specify that observed data was at a different
 temperature to the default for the observations.
+
+`temperature` is a number, or an [`AbstractForcing`](@ref) such as
+[`LinearSeries`](@ref) or [`Seasonal`](@ref) for temperatures that vary
+over the time of the observations.
 
 # Example
 
 ```julia
 AtTemperature(22.0u"°C", Birth(2.0u"cm"))
+AtTemperature(Seasonal(; mean=15.0u"°C", amplitude=8.0u"K", phase=10.0u"d"),
+    Univariate(Time(u"d"), Length(u"cm"), data))
 ```
 """
-struct AtTemperature{T<:Number,V} <: DataContext{T,V}
+struct AtTemperature{T,V} <: ExperimentalCondition{T,V}
     t::T
     val::V
 end
-AtTemperature(t::Number) = AtTemperature(t, nothing)
+AtTemperature(t) = AtTemperature(t, nothing)
 rebuild(at::AtTemperature, val) = AtTemperature(at.t, val)
+
+"""
+    AtFood(f, val)
+
+A wrapper type to specify that observed data was at scaled functional
+response `f`, rather than the default `f` parameter. `f` is a number,
+or an [`AbstractForcing`](@ref) for food that varies over the time of the observations.
+
+# Example
+
+```julia
+AtFood(0.88, Univariate(Time(u"d"), Length(u"cm"), data))
+```
+"""
+struct AtFood{F,V} <: ExperimentalCondition{F,V}
+    f::F
+    val::V
+end
+AtFood(f) = AtFood(f, nothing)
+rebuild(at::AtFood, val) = AtFood(at.f, val)
+
+"""
+    WithShapeCoefficient(del_M, val)
+
+A wrapper type to specify that lengths in observed data were measured
+with shape coefficient `del_M`, rather than the default `del_M` parameter,
+e.g. for another length measure, an egg or larva, or males.
+
+# Example
+
+```julia
+Male(Puberty(WithShapeCoefficient(0.4, 12.0u"cm")))
+```
+"""
+struct WithShapeCoefficient{D,V} <: ExperimentalCondition{D,V}
+    del_M::D
+    val::V
+end
+WithShapeCoefficient(del_M) = WithShapeCoefficient(del_M, nothing)
+rebuild(w::WithShapeCoefficient, val) = WithShapeCoefficient(w.del_M, val)
+
+"""
+    TimeOffset(offset, val)
+
+A wrapper type to specify that times in observed data are measured from
+an origin `offset` after birth, e.g. from eye opening or from arrival
+at a site.
+
+# Example
+
+```julia
+TimeOffset(30.0u"d", Univariate(Time(u"d"), Length(u"cm"), data))
+```
+"""
+struct TimeOffset{O,V} <: ExperimentalCondition{O,V}
+    offset::O
+    val::V
+end
+TimeOffset(offset) = TimeOffset(offset, nothing)
+rebuild(t::TimeOffset, val) = TimeOffset(t.offset, val)
 
 """
     Weighted(weight, val)
 
 A wrapper type to specify that observed data takes a specific weight.
-If `val` is an array a `Real` weight will be evenly distributed over all members.
+If `val` is an array a `Real` weight will be evenly distributed over all members,
+while an array of weights gives the weight of each member.
 
 # Example
 
@@ -268,11 +445,11 @@ This vector of lengths has a weight of 2.0 divided over its values.
 Weighted(2.0, lenghts)
 ```
 """
-struct Weighted{W<:Real,V} <: DataContext{W,V}
+struct Weighted{W<:Union{Real,AbstractArray{<:Real}},V} <: DataContext{W,V}
     weight::W
     val::V
 end
-Weighted(weight::Real) = Weighted(weight, nothing)
+Weighted(weight::Union{Real,AbstractArray{<:Real}}) = Weighted(weight, nothing)
 rebuild(w::Weighted, val) = Weighted(w.weight, val)
 
 

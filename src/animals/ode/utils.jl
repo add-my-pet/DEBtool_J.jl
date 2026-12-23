@@ -1,7 +1,7 @@
 
 # This file holds simulation code adapted from amptool
 # Its written so there is only one simulation function and one timestep function,
-# model differences are/will be handled with different callbacks, initialisation and acceleration functions
+# model differences are/will be handled with different callbacks, initialization and acceleration functions
 
 @kwdef struct MetabolismBehaviorEnvironment{M,B,E,P}
     metabolism::M 
@@ -13,17 +13,6 @@ function rebuild(mbe::MetabolismBehaviorEnvironment;
     metabolism=mbe.metabolism, behavior=mbe.behavior, environment=mbe.environment, par=mbe.par
 )
     MetabolismBehaviorEnvironment(metabolism, behavior, environment, par)
-end
-
-@kwdef struct MetabolismEnvironment{M,E,P}
-    metabolism::M 
-    environment::E = ConstantEnvironment()
-    par::P
-end
-function rebuild(mbe::MetabolismEnvironment; 
-    model=mbe.metabolism, environment=mbe.environment, par=mbe.par
-)
-    MetabolismBehaviorEnvironment(metabolism, environment, par)
 end
 
 """
@@ -69,7 +58,7 @@ StaticArrays.SVector(sr::StateReconstructor) = SVector(values(sr))
 StaticArrays.SArray(sr::StateReconstructor) = SVector(values(sr))
 
 SciMLBase.ODEProblem(sr::StateReconstructor, tspan::Tuple, p) =
-    SciMLBase.ODEProblem(sr, SVector(sr), tspan, p)
+    SciMLBase.ODEProblem{false}(sr, SVector(sr), tspan, p)
 
 struct CallbackReconstructor{C,T}
     callback::C
@@ -80,12 +69,20 @@ end
 (cr::CallbackReconstructor)(out::AbstractArray, u::AbstractArray{T}, p, τ) where T =
     cr.callback(out, Flatten.reconstruct(cr.template, u, T), p, τ)
 
+"""
+    Simulator(; solver=Tsit5(), abstol=1e-9, reltol=1e-9, tspan=(0.0, 1e20))
+
+Solver settings and time span of a simulation.
+The default time span is unbounded, for simulations that end at a transition.
+"""
 @kwdef struct Simulator{S,AT,RT,Ts}
     solver::S = Tsit5()
     abstol::AT = 1e-9
     reltol::RT = 1e-9
-    tspan::Ts
+    tspan::Ts = (0.0, 1e20)
 end
+# The same solver settings, for a simulation that ends at a transition
+until_transition(s::Simulator) = Simulator(; s.solver, s.abstol, s.reltol)
 
 function combine_sols!(sol1::SciMLBase.ODESolution, sols...)
     append!(sol1.u, map(s -> s.u, sols)...)

@@ -20,27 +20,17 @@
 #   d/dx y = r(x) - y s(x);
 #   with solution y(x) = v(x) \int r(x)/ v(x) dx
 #   and v(x) = exp(- \int s(x) dx).
-# A Newton Raphson scheme is used with Euler integration, starting from an optional initial value. 
-# Replacement of Euler integration by ode23: <get_lb1.html *get_lb1*>,
-#  but that function is much lower.
-# Shooting method: <get_lb2.html *get_lb2*>.
-# Bisection method (via fzero): <get_lb3.html *get_lb3*>.
-# In case of no convergence, <get_lb2.html *get_lb2*> is run automatically as backup.
-# Consider the application of <get_lb_foetus.html *get_lb_foetus*> for an alternative initial value.
+# A Newton Raphson scheme is used with Euler integration.
+# Without convergence the embryo is simulated instead, see `initial_state`.
 function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
-    (; g, k, v_Hb) = p   # g = [E_G] * v/ κ * {p_Am}, energy investment ratio
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
+    (; g, k) = p   # g = [E_G] * v/ κ * {p_Am}, energy investment ratio
     # k = k_J/ k_M, ratio of maturity and somatic maintenance rate coeff
     # v_H^b = U_H^b g^2 kM^3/ (1 - κ) v^2; U_H^b = M_H^b/ {J_EAm}
 
-    info = true
-
-    if k == oneunit(k)
-        lb = v_Hb^(1 / 3) # exact solution for k = 1
-        info = true
-        return lb, info
-    end
-    # if isempty(lb0)
-    lb = v_Hb^(1 / 3) # exact solution for k = 1     
+    # Exact solution for k = 1, and the starting value otherwise
+    lb = v_Hb^(1 / 3)
+    k == oneunit(k) && return lb, true     
 
     n = 1000 + round(1000 * max(zero(k), k - oneunit(k)))
     xb = g / (g + eb)
@@ -66,7 +56,7 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
     b = real.(incomplete_beta_precalc.(x, f1)) ./ (3 .* g)
     t0 = xb * g * v_Hb
     i = 0
-    norm = 1 # make sure that we start Newton Raphson procedure
+    norm = 1.0 # make sure that we start Newton Raphson procedure
     ni = 100 # max number of iterations
 
     # TODO comment all of this
@@ -93,60 +83,44 @@ function compute_length(at::Birth, p::NamedTuple; eb::Number=1.0)
         i = i + 1
     end
 
-    if i == ni || lb < zero(lb) || lb > oneunit(lb) || isnan(norm) || isnan(lb) # no convergence
-        # try to recover with a shooting method
-        error("This branch has not been tested")
-        lb, info = get_lb2(p, eb)
-    end
-
-    info == false && @warn "no convergence of l_b"
-
-    return lb, info
+    # Without convergence the egg is simulated instead, see `initial_state`
+    converged = i < ni && zero(lb) < lb < oneunit(lb) && !isnan(norm)
+    return lb, converged
 end
 # was get_lp1
 function compute_length(at::Puberty, p::NamedTuple, l0::Number)
-    (; g, k, l_T, v_Hb, v_Hp, f) = p
-    sM = haskey(p, :sM) ? p.sM : 1.0
+    (; g, k, l_T, f) = p
+    v_Hb = maturity_threshold(Scaled(), Birth(), p)
+    v_Hp = maturity_threshold(Scaled(), Puberty(), p)
     v_H0 = v_Hb
 
     lb = l0
 
     rB = g / 3 / (f + g) # scaled von Bertalanffy growth rate
-    li = sM * (f - l_T)  # scaled ultimate length
+    li = f - l_T  # scaled ultimate length
     ld = li - lb         # scaled length
 
     # TODO comment all of this math
     b3 = 1 / (1 + g / f) 
-    b2 = f * sM - b3 * li
+    b2 = f - b3 * li
 
     a0 = - (b2 + b3 * li) * li^2 / k
     a1 = -li * ld * (2 * b2 + 3 * b3 * li) / (rB - k)
     a2 = ld^2 * (b2 + 3 * b3 * li) / (2 * rB - k)
     a3 = -b3 * ld^3 / (3 * rB - k)
 
-    if v_Hp > -a0
-        lp = NaN
-        info = false
-        error()
-        @warn "maturity at puberty cannot be reached"
-    elseif v_H0 > v_Hp
-        lp = 1
-        info = false
-        error()
-        @warn "initial maturity exceeds puberty threshold"
-    elseif k == oneunit(k)
-        info = true
-        lp = v_Hp^(1/3)
-        error()
-    end
+    # Unreachable puberty gives NaN, as other unreachable transitions
+    v_Hp > -a0 && return oftype(lb, NaN), false
+    v_H0 > v_Hp && return oftype(lb, NaN), false
+    k == oneunit(k) && error("k == 1 is not implemented")
 
     # Find value of lp where f(lp) == 0
     bounds = (lb, li)
     v_Hja = v_H0 + a0 + a1 + a2 + a3
     lilj = 1 / (li - lb)
     krB = k / rB
-    f = lp -> _fn_length_at_puberty(lp, a0, a1, a2, a3, lilj, li, krB, v_Hja, v_Hp)
-    lp = solve(ZeroProblem(f, bounds), Bisection())
+    fn = lp -> _fn_length_at_puberty(lp, a0, a1, a2, a3, lilj, li, krB, v_Hja, v_Hp)
+    lp = solve(ZeroProblem(fn, bounds), Bisection())
     info = !isnan(lp)
 
     return lp, info
