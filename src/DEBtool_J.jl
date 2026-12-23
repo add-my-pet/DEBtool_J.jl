@@ -23,20 +23,21 @@ export Simulator
 export DEBAnimal
 export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
 export LifeCycle, LifeStages, Transitions, Dimorphic
-export Fertilisation, Birth, Weaning, Puberty, Maturity, Ultimate, Moult, Emergence
-export Embryo, Foetus, Baby, Juvenile, Adult, Instar, Pupa, Imago
+export Fertilization, Hatch, Birth, Weaning, Puberty, Settlement, Maturity, Ultimate, Death, Moult, Pupation, Emergence, Onset, Metamorphosis
+export AbstractEmbryo, Embryo, FreeEmbryo, Foetus, Baby, Juvenile, Larva, Shrinking, MaturityLevel, FixedDuration, Adult, Instar, Pupa, Imago
 export Gestation
 export Female, Male
-export AtTemperature, Weighted
-export EstimationData, Univariate, Multivariate, Time, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, Duration, Period
+export AbstractForcing, LinearSeries, Seasonal
+export AtTemperature, AtFood, WithShapeCoefficient, TimeOffset, Weighted
+export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, GonadoSomaticIndex, ReproductionRate, CumulativeReproduction, Duration, Period, After, Change
 export AbstractEnvironment, Environment, ConstantEnvironment
-export Standard, Accelerated, Hemimetabolous, Holometabolous
-export std, stf, stx, sbp, abj, abp, asj, hep, hex, hax
-export std_animal, stf_animal, stx_animal, sbp_animal, 
+export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
+export Consistent, MatlabCompatible, DevelopmentDelay, NoDevelopmentDelay
+export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
 
-export estimate, simulate
+export estimate, simulate, Unreachable
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 
@@ -51,26 +52,29 @@ include("const.jl")
 include("chemistry.jl")
 include("synthesizing_units.jl")
 include("temperature.jl")
+include("estimation/forcing.jl")
 
 # TODO rethink how estimation/simulation are separated in animals folder
 include("animals/lifestages.jl")
 include("animals/modes.jl")
+include("animals/ode/utils.jl")
 include("animals/transition_state.jl")
-include("animals/survival_probability.jl")
 include("animals/reproduction.jl")
 include("animals/scaled_age.jl")
 include("animals/length.jl")
 include("animals/parameters.jl")
 include("animals/init.jl")
-include("animals/ode/utils.jl")
+include("animals/ode/rates.jl")
 include("animals/ode/scaled.jl")
 include("animals/ode/unscaled.jl")
+include("animals/powers.jl")
 
 include("estimation/loss.jl")
 include("estimation/solvers.jl")
 include("estimation/weights.jl")
 include("estimation/pseudodata.jl")
 include("estimation/predict.jl")
+include("estimation/reachable.jl")
 
 include("simulation/simulate.jl")
 include("simulation/traits.jl")

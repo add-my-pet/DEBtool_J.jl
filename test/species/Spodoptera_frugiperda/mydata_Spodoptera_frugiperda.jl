@@ -1,21 +1,21 @@
 EstimationData(;
     temperature = u"K"(25u"°C"),
-    timesincefertilisation = (
+    timesincefertilization = (
         AtTemperature(u"K"(22.0u"°C"), Birth(4.4u"d")),
     ),
     timesincebirth = (
         AtTemperature(u"K"(22.0u"°C"), Emergence(27.5u"d")),
     ),
     duration = (
-        Instar{1}(2.57u"d"),
-        Instar{2}(2.07u"d"),
-        Instar{3}(2.13u"d"),
-        Instar{4}(2.48u"d"),
-        Instar{5}(2.57u"d"),
-        Instar{6}(2.13u"d"),
-        Pupa(11.57u"d"),
-        AtTemperature(u"K"(22.0u"°C"), Pupa(27.5u"d")),
-        Imago(18.4u"d"),
+        Duration{Instar{1}}(2.57u"d"),
+        Duration{Instar{2}}(2.07u"d"),
+        Duration{Instar{3}}(2.13u"d"),
+        Duration{Instar{4}}(2.48u"d"),
+        Duration{Instar{5}}(2.57u"d"),
+        Duration{Instar{6}}(2.13u"d"),
+        Duration{Pupa}(11.57u"d"),
+        AtTemperature(u"K"(22.0u"°C"), Duration{Pupa}(27.5u"d")),
+        Duration{Imago}(18.4u"d"),
     ),
     length = (
         # TODO are these shifted up by one? the original says "instar n" but thats a period of time not an exact transition

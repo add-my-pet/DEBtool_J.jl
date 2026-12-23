@@ -4,8 +4,8 @@ EstimationData(;
         Weaning(48u"d"),
         Puberty(304u"d"),
     ),
-    timesincefertilisation = (
-        Ultimate(21.3*365u"d"),
+    timesincefertilization = (
+        Death(21.3*365u"d"),
     ),
     length = (
         Birth(14.5u"cm"),

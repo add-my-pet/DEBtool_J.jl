@@ -31,10 +31,6 @@ struct Female{T} <: Sex{T}
     val::T
 end
 
-unwrap(s::Female, ::Female) = s.val
-unwrap(s::Sex, ::Male) = s.val
-unwrap(x, ::Sex) = x
-
 """
     Dimorphic
 
@@ -47,5 +43,3 @@ A wrapper for diomorphic life stage.
     a::A
     b::B
 end
-unwrap(d::Dimorphic, ::Female) = d.a
-unwrap(d::Dimorphic, ::Male) = d.b

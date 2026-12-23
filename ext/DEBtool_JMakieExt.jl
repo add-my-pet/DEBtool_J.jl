@@ -8,7 +8,7 @@ using DataInterpolations
 function Makie.plot(mbe::DEBtool_J.MetabolismBehaviorEnvironment; 
     tspan, 
     simulator=Simulator(; tspan),
-    label=["E", "L", "H", "R"],
+    label=["E", "L", "H", "R", "s_M"],
     kw...
 )
     ModelParameters.MakieModel(mbe.par) do layout, obs

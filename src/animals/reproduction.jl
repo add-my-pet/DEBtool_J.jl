@@ -1,56 +1,58 @@
-
 """
     compute_reproduction_rate(estimator, o::DEBAnimal, par, transitions)
 
-Calculates the reproduction rate in number of eggs per time
-for an individual given transition.
+Calculates the ultimate reproduction rate in number of offspring per time.
 
-## Returns
-
-- `R: n-vector with reproduction rates
-- `UE0`: scalar with scaled initial reserve
-- `info`: indicator with 1 for success, 0 otherwise
+The cost per offspring is determined by the first life stage,
+and the energy available to the last stage, an adult, at its `Ultimate` state.
 """
-compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions) =
-    compute_reproduction_rate(lifecycle(o)[1][1], e, o, p, trans)
-function compute_reproduction_rate(stage, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions)
-    (; κ, κ_R, g, f, k_J, k_M, L_T, v, U_Hb, U_Hp) = p
-
-    L = trans[Ultimate()].derived.L
-
-    L_m = v / (k_M * g) # maximum length
-    k = k_J / k_M       # -, maintenance ratio
-
-    l_b = trans[Birth()].state.l
-    l_p = trans[Puberty()].state.l
-    L_b = l_b * L_m
-    L_p = l_p * L_m # structural length at birth, puberty
-
-    UE0 = _reprod_init(stage, model, p, L_b, l_b)
-
-    SC = f * L .^ 3 .* (g ./ L + (1 + L_T ./ L) / L_m) / (f + g)
+function compute_reproduction_rate(e::AbstractEstimator, o::DEBAnimal, p::NamedTuple, trans::Transitions)
+    lc = lifecycle(o)
+    compute_reproduction_rate(first_stage(lc), last_stage(lc), e, o, p, trans)
+end
+function compute_reproduction_rate(
+    first_stage::AbstractLifeStage, adult::Adult, e::AbstractEstimator, model::DEBAnimal, p::NamedTuple, trans::Transitions
+)
+    (; κ, κ_R, k_J, E_Hp, p_Am) = p
+    U_Hp = E_Hp / p_Am # cm^2 d, scaled maturity at puberty
+    UE0 = offspring_cost(first_stage, p, trans)
+    SC = scaled_mobilization(morph(adult), p, ultimate_state(model, p, trans[Female()]))
     SR = (1 - κ) * SC - k_J * U_Hp
-    R = (L >= L_p) .* κ_R .* SR ./ UE0 # set reprod rate of juveniles to zero
-
-    return R
+    return κ_R * SR / UE0
 end
 
-# TODO this should just be initial_scaled_reserved, but Foetus needs work
-function _reprod_init(stage::Foetus, model, p, L_b, l_b)
-    (; f, g, v) = p
-    return L_b^3 * (f + g) / v * (1 + 3 * l_b / 4 / f) # d.cm^2, scaled cost per foetus
+# Scaled mobilization flux p_C/ {p_Am} at ultimate length, with growth
+function scaled_mobilization(::AbstractMorph, p::NamedTuple, ultimate::NamedTuple)
+    (; g, f, L_T, L_m) = p
+    (; l, s_M) = ultimate
+    L = l * L_m
+    return f * L^2 * (s_M * (g + L_T / L_m) + L / L_m) / (f + g)
 end
-function _reprod_init(stage::Embryo, model, p, L_b, l_b)
-    (; UE0) = initial_scaled_reserve(model.mode, p, l_b)
-    return UE0
+# Without growth all assimilated reserve is mobilized
+function scaled_mobilization(::Union{NoGrowth,Accelerated{NoGrowth}}, p::NamedTuple, ultimate::NamedTuple)
+    (; f, L_m) = p
+    (; l, s_M) = ultimate
+    return f * s_M * (l * L_m)^2
 end
 
 """
-    gestation(pars::NamedTuple, τ_b, TC)
+    gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC)
 
-Calculate gestation time given scaled time to birth and temperature. 
+Calculate gestation time given scaled time to birth and temperature,
+including any development delay.
 """
-function gestation(pars::NamedTuple, τ_b, TC)
-    (; t_0, k_M) = pars
-    t_0 + τ_b / k_M / TC  # d, gestation time at f and T
+gestation(model::DEBAnimal, pars::NamedTuple, τ_b, TC) =
+    development_delay(model, pars) + τ_b / pars.k_M / TC  # d, gestation time at f and T
+
+"""
+    cumulative_reproduction(e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, τ)
+
+Number of offspring produced up to scaled age `τ`, from the reproduction
+buffer `v_R` (scaled like maturity) accumulated by the stage ODE.
+"""
+function cumulative_reproduction(e::AbstractEstimator, o::DEBAnimal, pars, transitions::Transitions, τ)
+    (; κ_R, maturity_scale, p_Am) = pars
+    UE0 = offspring_cost(first_stage(lifecycle(o)), pars, transitions)
+    v_R = at_scaled_state((stage, state, τ) -> state.v_R, e, o, pars, transitions, TimeThreshold(τ))
+    return κ_R * v_R / (maturity_scale * p_Am * UE0)
 end

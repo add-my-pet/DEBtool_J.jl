@@ -1,0 +1,31 @@
+using DEBtool_J, ModelParameters, Test, Unitful
+using DEBtool_J: predict_variate, all_parameters, compute_transition_state
+isdefined(Main, :load_species) || include(joinpath(dirname(pathof(DEBtool_J)), "../test/test_utils.jl"))
+
+@testset "Food over time" begin
+    (; organism, par) = load_species("Emydura_macquarii")
+    pars = all_parameters(organism, stripparams(par))
+    e = Estimator()
+    transitions = compute_transition_state(e, organism, pars)
+    times = [0.0, 20.0, 150.0, 400.0, 2000.0]u"d"
+    TC = 0.8
+    data = Univariate(TimeSince{Birth}(times), Length(fill(1.0u"cm", length(times))))
+    constant = predict_variate(data, e, organism, pars, transitions, TC)
+
+    @testset "a constant series is constant food" begin
+        series = LinearSeries([0.0, 100.0]u"d", [pars.f, pars.f])
+        @test predict_variate(AtFood(series, data), e, organism, pars, transitions, TC) ≈ constant rtol = 1e-6
+    end
+
+    @testset "less food gives less growth" begin
+        series = LinearSeries([0.0, 100.0]u"d", [0.9, 0.5])
+        low = predict_variate(AtFood(series, data), e, organism, pars, transitions, TC)
+        @test first(low) ≈ first(constant) rtol = 1e-4
+        @test all(low[2:end] .< constant[2:end])
+    end
+
+    @testset "food series are only for time series" begin
+        series = LinearSeries([0.0, 100.0]u"d", [pars.f, pars.f])
+        @test_throws ArgumentError DEBtool_J.conditions(AtFood(series, Birth(1.0u"cm")), e, organism, pars, transitions)
+    end
+end

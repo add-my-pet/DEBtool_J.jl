@@ -17,10 +17,14 @@ defaultweights(data) = Flatten.modify(_defaultweight, data, Union{SELECT,Weighte
 
 const DEFAULT_NUMBER_WEIGHT = 1.0
 
-# Weighted have pre-specified weights
+# Weighted have pre-specified weights: a weight for a number, a weight divided
+# evenly over the members of an array, or a weight for each member
 function _defaultweight(d::Weighted)
-    v = inner_val(d)
-    if v isa Number
+    v = _innermost(d)
+    if d.weight isa AbstractArray
+        length(d.weight) == length(v) || error("$(length(d.weight)) weights for $(length(v)) values")
+        return d.weight
+    elseif v isa Number
         return d.weight
     elseif v isa AbstractArray
         w = d.weight / length(v)
@@ -29,12 +33,16 @@ function _defaultweight(d::Weighted)
         error("$v is not a valid type to add weight to")
     end
 end
+_innermost(d::Union{Data,Sex,AbstractEvent,AbstractLifeStage}) = _innermost(d.val)
+_innermost(d) = d
+
 _defaultweight(d::Data) = _defaultweight(d.val)
 _defaultweight(d::Univariate) = _defaultweight(d.dependent)
+_defaultweight(d::Sex) = _defaultweight(d.val)
 _defaultweight(d::Multivariate) = map(_defaultweight, d.dependents)
-_defaultweight(d::AtTemperature) = _defaultweight(d.val)
+_defaultweight(d::ExperimentalCondition) = _defaultweight(d.val)
 _defaultweight(d::AbstractLifeStage) = _defaultweight(d.val)
-_defaultweight(d::AbstractTransition) = _defaultweight(d.val)
+_defaultweight(d::AbstractEvent) = _defaultweight(d.val)
 
 # Numbers have a default weight
 _defaultweight(d::Number) = DEFAULT_NUMBER_WEIGHT
