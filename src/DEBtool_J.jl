@@ -15,6 +15,8 @@ using StaticArrays
 using DataInterpolations
 using ComponentArrays
 using DelimitedFiles
+using ThermalPhysiology: ThermalPhysiology, temperature_correction, ArrheniusModel,
+    SharpSchoolDEBLowModel, SharpSchoolDEBHighModel, SharpSchoolDEBLowHighModel
 
 import ModelParameters.ConstructionBase
 

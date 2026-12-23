@@ -17,6 +17,7 @@ SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+ThermalPhysiology = "fd6ff93b-c437-4546-a1f5-e3637492e8ee"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [weakdeps]
@@ -44,6 +45,7 @@ SpecialFunctions = "2"
 StaticArrays = "1"
 Statistics = "1"
 Test = "1"
+ThermalPhysiology = "0.1"
 Unitful = "1"
 
 [extras]
@@ -53,6 +55,7 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
 ModelParameters = {url = "https://github.com/rafaqz/ModelParameters.jl", rev = "consts"}
+ThermalPhysiology = {url = "https://github.com/BiophysicalEcology/ThermalPhysiology.jl", rev = "main"}
 
 [targets]
 test = ["Aqua", "MAT", "Makie", "Test"]
