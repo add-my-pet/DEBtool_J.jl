@@ -187,3 +187,33 @@ hex_animal(::Val{N};
     ),
     kw...
 ) where N = DEBAnimal(; lifecycle, kw...)
+
+# Display
+
+"""
+    amp_code(organism::DEBAnimal)
+
+The add-my-pet model type of `organism`, such as `:std` or `:abj`: the constructor
+whose default life cycle matches that of `organism`, or `nothing` if none does.
+A `hex` animal matches only with a single instar.
+"""
+amp_code(o::DEBAnimal) = findfirst(c -> lifecycle(c()) == lifecycle(o), (;
+    std=std_animal, stf=stf_animal, stx=stx_animal, ssj=ssj_animal, sbp=sbp_animal,
+    abj=abj_animal, abp=abp_animal, asj=asj_animal, hep=hep_animal, hax=hax_animal, hex=hex_animal))
+
+function Base.show(io::IO, a::DEBAnimal)
+    print(io, "DEBAnimal(lifecycle=", lifecycle(a), ", temperatureresponse=", a.temperatureresponse,
+        ", convention=", _showname(a.convention), ", developmentdelay=", _showname(a.developmentdelay), ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", a::DEBAnimal)
+    lc = lifecycle(a)
+    code = amp_code(a)
+    print(io, "DEBAnimal")
+    isnothing(code) || print(io, " (AmP type ", code, ")")
+    print(io, "\n  temperatureresponse: ", a.temperatureresponse)
+    print(io, "\n  convention:          ", _showname(a.convention))
+    print(io, "\n  developmentdelay:    ", _showname(a.developmentdelay))
+    n = length(lc)
+    print(io, "\n  lifecycle:           ", n, n == 1 ? " stage" : " stages")
+    n == 0 || _show_stages(io, lc, "    ")
+end

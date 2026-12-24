@@ -1,0 +1,24 @@
+[deps]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+DEBtool_J = "d5fad7a6-7dcb-4b67-a915-b798eba7e781"
+DataInterpolations = "82cc6244-b520-54b8-b5a6-8a565e85f1d0"
+MAT = "23992714-dd62-5051-b70f-ba57cb901cac"
+Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+ModelParameters = "4744a3fa-6c31-4707-899e-a3298e4618ad"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
+
+[sources]
+DEBtool_J = {path = ".."}
+ModelParameters = {rev = "consts", url = "https://github.com/rafaqz/ModelParameters.jl"}
+
+[compat]
+Aqua = "0.8"
+DEBtool_J = "0.1.0"
+DataInterpolations = "8"
+MAT = "0.10"
+Makie = "0.24"
+ModelParameters = "0.4.5"
+Test = "1"
+Unitful = "1"
+julia = "1.10"

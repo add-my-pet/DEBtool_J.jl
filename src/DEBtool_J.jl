@@ -16,6 +16,10 @@ using DataInterpolations
 using ComponentArrays
 using DelimitedFiles
 
+import Graphs
+import MetaGraphsNext
+using MetaGraphsNext: MetaGraph
+
 import ModelParameters.ConstructionBase
 
 export Estimator, DEBNelderMead, DEBMultimodalEvolutionaryAlgorithm
@@ -34,10 +38,12 @@ export AbstractEnvironment, Environment, ConstantEnvironment
 export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
 export Consistent, MatlabCompatible, DevelopmentDelay, NoDevelopmentDelay
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
-    abj_animal, abp_animal, asj_animal, 
+    abj_animal, abp_animal, asj_animal,
     hep_animal, hex_animal, hax_animal
 
-export estimate, simulate, Unreachable
+export estimate, simulate
+export deb_graph, DEBNode, DEBFlux, Unreachable
+export AbstractNodeKind, EnvironmentNode, StateNode, SplitNode, SinkNode
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 
@@ -69,6 +75,8 @@ include("animals/ode/scaled.jl")
 include("animals/ode/unscaled.jl")
 include("animals/powers.jl")
 
+include("diagrams/graphs.jl")
+
 include("estimation/loss.jl")
 include("estimation/solvers.jl")
 include("estimation/weights.jl")
@@ -80,4 +88,3 @@ include("simulation/simulate.jl")
 include("simulation/traits.jl")
 
 end # module DEBtool_J
-

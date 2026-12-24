@@ -37,12 +37,12 @@ HighTorporResponse(par::NamedTuple) =
     T_H::TH = nothing
     T_AH::TAH = nothing
 end
-LowAndHighTorporResponse(par::NamedTuple) = 
+LowAndHighTorporResponse(par::NamedTuple) =
     LowAndHighTorporResponse(; par[(:T_ref, :T_A, :T_L, :T_AL, :T_H, :T_AH)]...)
 
 
 # TODO add this check somehow, but not in the inner constructor
-# _check_T(T_ref, T_L, T_H) = 
+# _check_T(T_ref, T_L, T_H) =
     # T_L > T_ref || T_H < T_ref && error("from temp_corr: invalid parameter combination, T_L > T_ref and /or T_H < T_ref")
 
 # Move parameters from par NameTuple into temperature model objects
@@ -55,9 +55,9 @@ tempcorr(model::AbstractTemperatureResponse, e::AbstractEnvironment) =
 # Most data is not temperature corrected
 tempcorr(model::AbstractTemperatureResponse, d::Data) = d
 # Temperature data needs correction
-tempcorr(model::AbstractTemperatureResponse, d::Temperature) = 
+tempcorr(model::AbstractTemperatureResponse, d::Temperature) =
     tempcorr(model, d.val)
-tempcorr(model::AbstractTemperatureResponse, T::AbstractArray) = 
+tempcorr(model::AbstractTemperatureResponse, T::AbstractArray) =
     tempcorr.((model,), T)
 function tempcorr(model::ArrheniusResponse, T::Number)
     s_A = _arrenenius_factor(model, T)
@@ -94,3 +94,20 @@ _low_ratio(T_ref, T_L, T_AL, T) =
 _high_ratio(T_ref, T_H, T_AH, T) =
     (1 + exp(T_AH / T_H - T_AH / T_ref)) / (1 + exp(T_AH / T_H - T_AH / T))
 
+function Base.show(io::IO, tr::AbstractTemperatureResponse)
+    print(io, nameof(typeof(tr)), "(")
+    join(io, (string(f, "=", sprint(show, getfield(tr, f); context=io)) for f in fieldnames(typeof(tr))), ", ")
+    print(io, ")")
+end
+function Base.show(io::IO, ::MIME"text/plain", tr::AbstractTemperatureResponse)
+    fields = fieldnames(typeof(tr))
+    print(io, nameof(typeof(tr)))
+    if all(f -> isnothing(getfield(tr, f)), fields)
+        print(io, " (parameters not set)")
+    else
+        width = maximum(textwidth ∘ string, fields)
+        for f in fields
+            print(io, "\n  ", rpad(string(f), width), " = ", sprint(show, getfield(tr, f); context=io))
+        end
+    end
+end
