@@ -277,8 +277,7 @@ function predict_wetweight(::Fertilization, o::DEBAnimal, par, transitions)
     UE0 = offspring_cost(first_stage(lifecycle(o)), par, transitions)
     return initial_wet_weight(UE0, par)
 end
-# Reserve dry mass as a volume at the reserve density d_E, at the wet weight density
-initial_wet_weight(UE0, par) = WET_WEIGHT_DENSITY * UE0 * par.p_Am * par.w_E / par.mu_E / par.d_E
+initial_wet_weight(UE0, par) = reserve_wet_weight(UE0 * par.p_Am, par)
 
 predict_length(x, o::DEBAnimal, par, transitions) = transitions[x].derived.L / par.del_M
 predict_length(::Ultimate, o::DEBAnimal, par, transitions) =

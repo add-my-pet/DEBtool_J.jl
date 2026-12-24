@@ -1,57 +1,95 @@
 
-# TODO: none of this is really implemented yet
-# But the idea is this will allow flexible use of elements to specify in structure, reserve and product
+"""
+    AbstractNitrogenWaste
 
-# Gets chemical indices and chemical potential of N-waste from phylum, class
+Abstract supertype for the form in which nitrogen is excreted.
 
-# """
-#     Element
+Each subtype defines the chemistry of its N-waste, per C-atom
+(per N-atom for ammonia, which has no carbon):
 
-# Abstract supertype for chemical elements. 
+- `composition(waste)`: chemical indices `(; C, H, O, N)`
+- `chemical_potential(waste)`: J/mol, from synthesis out of NH₃ (Withers p. 119)
+- `combustion_enthalpy(waste)`: J/mol, enthalpy of combustion
 
-# Is there another pakage for this?
-# """
-# abstract type Element end
+Define a new subtype with these three methods to use another N-waste.
+"""
+abstract type AbstractNitrogenWaste end
 
-# """
-#     Element
+"""
+    Ammonoletic <: AbstractNitrogenWaste
 
-# Abstract supertype for chemical elements. 
-# """
-# struct C <: Element end
-# struct H <: Element end
-# struct O <: Element end
-# struct N <: Element end
-# struct P <: Element end
+Excretes ammonia, NH₃.
+"""
+struct Ammonoletic <: AbstractNitrogenWaste end
+"""
+    Ureotelic <: AbstractNitrogenWaste
 
-# # State
-# struct Structure{E<:Tuple{Vararg{Element}}}
-#     elements::E
-# end
-# Structure(elements::Element...) = Structure(elements)
+Excretes urea, CH₄ON₂.
+"""
+struct Ureotelic <: AbstractNitrogenWaste end
+"""
+    Uricotelic <: AbstractNitrogenWaste
 
-# # Waste type
-# abstract type AbstractNitrogenWaste end
+Excretes uric acid, C₅H₄O₃N₄, given per C-atom.
+"""
+struct Uricotelic <: AbstractNitrogenWaste end
 
-# # Do these make sense?
-# struct Ammonoletic <: AbstractNitrogenWaste end
-# struct Ureotelic <: AbstractNitrogenWaste end
-# struct Uricotelic <: AbstractNitrogenWaste end
-# struct CustomNWaste{Ch,HN,ON,NN,N,Am} <: AbstractNitrogenWaste
-#     n_CN::CN
-#     n_HN::HN
-#     n_ON::ON
-#     n_NN::NN
-#     mu_N::N
-#     ammonia::Am
-# end
+composition(::Ammonoletic) = (; C=0.0, H=3.0, O=0.0, N=1.0)
+composition(::Ureotelic) = (; C=1.0, H=4.0, O=1.0, N=2.0)
+composition(::Uricotelic) = (; C=1.0, H=0.8, O=0.6, N=0.8)
+
+chemical_potential(::Ammonoletic) = 0.0u"J/mol"
+chemical_potential(::Ureotelic) = 122e3u"J/mol"
+chemical_potential(::Uricotelic) = 244e3u"J/mol" / 5 # per C-atom: C₅H₄O₃N₄ has 5
+
+combustion_enthalpy(::Ammonoletic) = 382805.0u"J/mol"
+combustion_enthalpy(::Ureotelic) = 631890.0u"J/mol"
+combustion_enthalpy(::Uricotelic) = 384238.0u"J/mol"
+
+# Enthalpy of combustion and chemical potential of organic compounds, estimated
+# by linear regression on their elemental composition (as in NicheMapR's DEB.R).
+# Coefficients are J/mol per atom of C, H, O, N, per C-atom of the compound.
+const COMBUSTION_ENTHALPY_PER_ATOM = SVector(4.3284, 1.0994, -2.0915, -0.1510) .* 1e5u"J/mol"
+const CHEMICAL_POTENTIAL_PER_ATOM = SVector(4.3842, 0.9823, -1.8176, 0.0593) .* 1e5u"J/mol"
+
+# Molar masses of C, H, O and N. Multiply a chemical-index matrix by these to get
+# the molar masses of its compounds. Standard atomic weights (IUPAC, abridged):
+const ELEMENT_MOLAR_MASSES = SVector(12.011, 1.008, 15.999, 14.007) .* 1u"g/mol"
+# Rounded to integers, as in DEBtool_M and add-my-pet:
+const ELEMENT_MOLAR_MASSES_INTEGER = SVector(12.0, 1.0, 16.0, 14.0) .* 1u"g/mol"
+
+"""
+    combustion_enthalpy(n_O::AbstractMatrix)
+    combustion_enthalpy(n::AbstractVector)
+
+Enthalpies of combustion (J/mol) of organic compounds, estimated from their chemical
+indices `n = [n_C, n_H, n_O, n_N]`. For the `n_O` matrix, with compounds in columns,
+returns one enthalpy per compound.
+"""
+combustion_enthalpy(n::AbstractVector) = sum(COMBUSTION_ENTHALPY_PER_ATOM .* n)
+combustion_enthalpy(n_O::AbstractMatrix) = n_O' * COMBUSTION_ENTHALPY_PER_ATOM
+
+"""
+    chemical_potential(n::AbstractVector)
+    hydrogen_index(n::AbstractVector, mu)
+
+`chemical_potential` estimates the chemical potential (J/mol) of an organic compound
+from its chemical indices `n = [n_C, n_H, n_O, n_N]`. `hydrogen_index` inverts this,
+giving the `n_H` consistent with a stated chemical potential `mu`, as NicheMapR's
+DEB.R does by default before computing heat.
+"""
+chemical_potential(n::AbstractVector) = sum(CHEMICAL_POTENTIAL_PER_ATOM .* n)
+function hydrogen_index(n::AbstractVector, mu)
+    a = CHEMICAL_POTENTIAL_PER_ATOM
+    return (mu - a[1] * n[1] - a[3] * n[3] - a[4] * n[4]) / a[2]
+end
 
 function defaultchemistry(phylum, class;
     d_V=default_d_V(phylum, class) # see comments on section 3.2.1 of DEB3 
 )
     d_V_unitless = ustrip(u"g/cm^3", d_V)
     # specific densites and N-waste based on taxonomy
-    (; n_CN, n_HN, n_ON, n_NN, mu_N) = default_N_waste(phylum, class)
+    (; n_CN, n_HN, n_ON, n_NN, mu_N, h_N) = default_N_waste(phylum, class)
 
 
     return (;
@@ -68,10 +106,14 @@ function defaultchemistry(phylum, class;
         mu_P=Const(480000; units=u"J/ mol", label="chemical potential of faeces"), 
 
         # chemical potential of minerals
-        mu_C=Const(0.0;    units=u"J/ mol", label="chemical potential of CO2"), 
-        mu_H=Const(0.0;    units=u"J/ mol", label="chemical potential of H2O"), 
-        mu_O=Const(0.0;    units=u"J/ mol", label="chemical potential of O2"), 
+        mu_C=Const(0.0;    units=u"J/ mol", label="chemical potential of CO₂"), 
+        mu_H=Const(0.0;    units=u"J/ mol", label="chemical potential of H₂O"), 
+        mu_O=Const(0.0;    units=u"J/ mol", label="chemical potential of O₂"), 
         mu_N=Const(mu_N;   units=u"J/ mol", label="chemical potential of N-waste"), 
+
+        # enthalpy of combustion of N-waste (those of the organics are computed from
+        # their chemical indices; those of CO₂, H₂O and O₂ are zero)
+        h_N=Const(h_N;     units=u"J/ mol", label="enthalpy of combustion of N-waste"),
 
         # chemical indices for water-free organics from Kooy2010 Fig 4.15 (excluding contributions of H and O atoms from water)
         # food
@@ -96,21 +138,21 @@ function defaultchemistry(phylum, class;
         n_NP=Const(0.15;   units=nothing, label="chem. index of nitrogen in faeces"),  
 
         # chemical indices for minerals from Kooy2010 
-        # CO2 
-        n_CC=Const(1.0;    units=nothing, label="chem. index of carbon in CO2"), 
-        n_HC=Const(0.0;    units=nothing, label="chem. index of hydrogen in CO2"),
-        n_OC=Const(2.0;    units=nothing, label="chem. index of oxygen in CO2"),
-        n_NC=Const(0.0;    units=nothing, label="chem. index of nitrogen in CO2"),
-        # H2O
-        n_CH=Const(0.0;    units=nothing, label="chem. index of carbon in H2O"), 
-        n_HH=Const(2.0;    units=nothing, label="chem. index of hydrogen in H2O"),
-        n_OH=Const(1.0;    units=nothing, label="chem. index of oxygen in H2O"),
-        n_NH=Const(0.0;    units=nothing, label="chem. index of nitrogen in H2O"),
-        # O2
-        n_CO=Const(0.0;    units=nothing, label="chem. index of carbon in O2"),   
-        n_HO=Const(0.0;    units=nothing, label="chem. index of hydrogen in O2"),
-        n_OO=Const(2.0;    units=nothing, label="chem. index of oxygen in O2"),
-        n_NO=Const(0.0;    units=nothing, label="chem. index of nitrogen in O2"),
+        # CO₂ 
+        n_CC=Const(1.0;    units=nothing, label="chem. index of carbon in CO₂"), 
+        n_HC=Const(0.0;    units=nothing, label="chem. index of hydrogen in CO₂"),
+        n_OC=Const(2.0;    units=nothing, label="chem. index of oxygen in CO₂"),
+        n_NC=Const(0.0;    units=nothing, label="chem. index of nitrogen in CO₂"),
+        # H₂O
+        n_CH=Const(0.0;    units=nothing, label="chem. index of carbon in H₂O"), 
+        n_HH=Const(2.0;    units=nothing, label="chem. index of hydrogen in H₂O"),
+        n_OH=Const(1.0;    units=nothing, label="chem. index of oxygen in H₂O"),
+        n_NH=Const(0.0;    units=nothing, label="chem. index of nitrogen in H₂O"),
+        # O₂
+        n_CO=Const(0.0;    units=nothing, label="chem. index of carbon in O₂"),   
+        n_HO=Const(0.0;    units=nothing, label="chem. index of hydrogen in O₂"),
+        n_OO=Const(2.0;    units=nothing, label="chem. index of oxygen in O₂"),
+        n_NO=Const(0.0;    units=nothing, label="chem. index of nitrogen in O₂"),
         # N-waste; multiply free by par to convert to vector if necessary
         n_CN=Const(n_CN;   units=nothing, label="chem. index of carbon in N-waste"),   # n_CN = 0 or 1 by definition
         n_HN=Const(n_HN;   units=nothing, label="chem. index of hydrogen in N-waste"),
@@ -122,96 +164,81 @@ end
 """
     default_N_waste(phylum::String, class::String)
 
-Generate default nitrogen waste stoichiometry depending on phylum and class.
+Default nitrogen waste stoichiometry and energetics for a phylum and class.
 
-Returns a `NamedTuple` with `(; n_CN, n_HN, n_ON, n_NN, mu_N)`.
+Returns a `NamedTuple` with `(; n_CN, n_HN, n_ON, n_NN, mu_N, h_N)`,
+values without units (J/mol for `mu_N` and `h_N`).
 """
-function default_N_waste(phylum, class)
-    N_waste = N_waste_type(phylum, class)
+default_N_waste(phylum, class) = N_waste_parameters(N_waste_type(phylum, class))
 
-    if N_waste == :ammonoletic
-        n_CN = 0.0 
-        n_HN = 3.0 
-        n_ON = 0.0 
-        n_NN = 1.0 # ammonia: H3N.0
-        mu_N = 0.0
-    elseif N_waste == :ureotelic
-        n_CN = 1.0 
-        n_HN = 4.0 
-        n_ON = 1.0 
-        n_NN = 2.0 # urea: CH4ON2
-        mu_N = 122e3   # J/C-mol  synthesis from NH3, Withers page 119     
-    elseif N_waste == :uricotelic
-        n_CN = 1.0 
-        n_HN = 0.8 
-        n_ON = 0.6 
-        n_NN = 0.8 # uric acid: C5H4O3N4
-        mu_N = 244e3/5 # J/C-mol  synthesis from NH3, Withers page 119           
-    end
-
-    (; n_CN, n_HN, n_ON, n_NN, mu_N)
+function N_waste_parameters(waste::AbstractNitrogenWaste)
+    (; C, H, O, N) = composition(waste)
+    return (; n_CN=C, n_HN=H, n_ON=O, n_NN=N,
+        mu_N=ustrip(u"J/mol", chemical_potential(waste)),
+        h_N=ustrip(u"J/mol", combustion_enthalpy(waste)),
+    )
 end
 
 function N_waste_type(phylum, class)
     return if phylum == "Porifera"
-        :ammonoletic
+        Ammonoletic()
     elseif phylum in ("Ctenophora", "Cnidaria")                              # Radiata
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Xenacoelomorpha"                          
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Gastrotricha"                                          # Platyzoa
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Rotifera"
-        :ammonoletic
+        Ammonoletic()
     elseif phylum in ("Platyhelminthes", "Nemertea", "Acanthocephala", "Chaetognatha")
-        :ammonoletic
+        Ammonoletic()
     elseif phylum in ("Bryozoa", "Entoprocta", "Phoronida", "Brachiopoda")   # Spiralia 
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Annelida" # terrestrial species are ureotelic, aquatic ones ammonoletic
         if class == "Clitellata"
-            :ureotelic
+            Ureotelic()
         else
-            :ammonoletic
+            Ammonoletic()
         end
     elseif phylum == "Sipuncula"
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Mollusca" # terrestrial species are ureotelic
-        :ammonoletic
+        Ammonoletic()
     elseif phylum in ("Tardigrada", "Priapulida", "Nematoda")                # Ecdysozoa
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Arthropoda" # terrestrial species are uricotelic, aquatic ones ammonoletic 
         if class in ("Arachnida","Entognatha","Insecta")
-            :uricotelic
+            Uricotelic()
         else
-            :ammonoletic
+            Ammonoletic()
         end
     elseif phylum in ("Echinodermata","Hemichordata")                        # Deuterostomata
-        :ammonoletic
+        Ammonoletic()
     elseif phylum == "Chordata"
         if class in ("Leptocardii","Appendicularia","Thaliacea","Ascidiacea")
-            :ammonoletic
+            Ammonoletic()
         elseif class in ("Myxini","Cephalaspidomorphi")
-            :ammonoletic
+            Ammonoletic()
         elseif class in ("Chondrichthyes","Elasmobranchii")
-            :ureotelic
+            Ureotelic()
         elseif class == "Actinopterygii"
-            :ammonoletic
+            Ammonoletic()
         elseif class == "Sarcopterygii"
-            :ureotelic
+            Ureotelic()
         elseif class == "Amphibia"
-            :ureotelic # ammonoletic in water 
+            Ureotelic() # ammonoletic in water 
         elseif class == "Reptilia"
-            :uricotelic
+            Uricotelic()
             # crocs and aquatic snakes partly ammonoletic, 
             # turtles and leguanas partly ureotelic
         elseif class == "Aves"
-            :uricotelic
+            Uricotelic()
         elseif class == "Mammalia"
-            :ureotelic
+            Ureotelic()
         end
     else
-        @warn "get_N_waste: taxon $phylum $class could not be identified: using `:ammonoletic`"
-        :ammonoletic
+        @warn "get_N_waste: taxon $phylum $class could not be identified: using `Ammonoletic()`"
+        Ammonoletic()
     end
 end
 
