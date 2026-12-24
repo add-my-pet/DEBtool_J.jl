@@ -16,6 +16,10 @@ using DataInterpolations
 using ComponentArrays
 using DelimitedFiles
 
+import Graphs
+import MetaGraphsNext
+using MetaGraphsNext: MetaGraph
+
 import ModelParameters.ConstructionBase
 
 export Estimator, DEBNelderMead, DEBMultimodalEvolutionaryAlgorithm
@@ -37,7 +41,8 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal,
     hep_animal, hex_animal, hax_animal
 
-export estimate, simulate, Unreachable
+export estimate, simulate
+export deb_graph, DEBNode, DEBFlux, Unreachable
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 

@@ -612,6 +612,7 @@ end
 # Short names for stages, transitions and their parts, without type parameters.
 # A wrapped value other than `nothing` is shown in brackets.
 _showname(x) = string(nameof(typeof(x)))
+_showname(::Accelerated{M}) where M = string("Accelerated{", _showname(M()), "}")
 _showname(s::AbstractLifeStage) =
     string(_stagename(s), "(", _showname(morph(s)), ", ", _showname(feeding(s)), ")", _valsuffix(s.val))
 _showname(t::AbstractTransition) = string(nameof(typeof(t)), _valsuffix(t.val))
@@ -627,7 +628,7 @@ _stagename(::Instar{N}) where N = string("Instar{", N, "}")
 
 function Base.show(io::IO, lc::LifeCycle)
     print(io, "LifeCycle(")
-    join(io, (string(_showname(stage), " => ", _showname(transition)) for (stage, transition) in values(lc)), ", ")
+    join(io, (string(_showname(transition), " => ", _showname(stage)) for (transition, stage) in values(lc)), ", ")
     print(io, ")")
 end
 function Base.show(io::IO, ::MIME"text/plain", lc::LifeCycle)
@@ -636,11 +637,11 @@ function Base.show(io::IO, ::MIME"text/plain", lc::LifeCycle)
     n == 0 || _show_stages(io, lc, "  ")
 end
 
-# One numbered `stage => transition` line per stage, with the transitions aligned
+# One numbered `transition => stage` line per stage, with the stages aligned
 function _show_stages(io::IO, lc::LifeCycle, indent::String)
-    stages = map(_showname ∘ first, values(lc))
-    width = maximum(textwidth, stages)
-    for (i, (stage, (_, transition))) in enumerate(zip(stages, values(lc)))
-        print(io, "\n", indent, i, ". ", rpad(stage, width), " => ", _showname(transition))
+    transitions = map(_showname ∘ first, values(lc))
+    width = maximum(textwidth, transitions)
+    for (i, (transition, (_, stage))) in enumerate(zip(transitions, values(lc)))
+        print(io, "\n", indent, i, ". ", rpad(transition, width), " => ", _showname(stage))
     end
 end
