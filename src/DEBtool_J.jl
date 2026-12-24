@@ -43,6 +43,7 @@ export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
 
 export estimate, simulate
 export deb_graph, DEBNode, DEBFlux, Unreachable
+export AbstractNodeKind, EnvironmentNode, StateNode, SplitNode, SinkNode
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 

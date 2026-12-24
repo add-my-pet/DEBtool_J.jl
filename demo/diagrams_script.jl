@@ -1,5 +1,11 @@
-using DEBtool_J, GraphMakie, GLMakie
+using Pkg; Pkg.activate("./demo")
+using DEBtool_J
+using GraphMakie
+using GLMakie
+# using CairoMakie
 
-graphplot(deb_graph())                     # the std model, as above
-graphplot(sbp_animal(); stage=Adult{NoGrowth,Feeding}())   # or stage=3
-graphplot(deb_graph(organism); stage=2, node_size=35)   # into your own axis
+g = deb_graph()
+graphplot(g; selector=false)
+
+graphplot(std_animal(); selector=true)
+graphplot(abj_animal(); selector=true)

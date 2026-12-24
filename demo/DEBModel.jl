@@ -1,7 +1,6 @@
-# Custom DEB model struct implementation to test out ideas
-# and see what is needed for graphs
-#
-# See modes.jl and lifestages.jl
+# Purpose: graphs.jl and the GraphMakieExt can make an interactive graph from the std model
+# but this model does not hold any topological information
+# TODO extend the DEB animal interface to include topological information
 
 using DEBtool_J
 using DEBtool_J: AbstractLifeStage, AbstractTransition
@@ -90,21 +89,3 @@ _std_lifecycle() = LifeCycle(
 #TODO new strategy:
 # a new graph for each life stage
 # plus a list of vertices which each graph points to
-
-g = deb_graph()
-
-g[:X]
-g[:X, :E]
-
-using DEBtool_J: lifecycle, lifestages
-
-organism = std_animal()
-stages = collect(AbstractLifeStage, values(lifestages(lifecycle(organism))))
-
-lifestages(lifecycle(organism)) |> values
-
-active(f) = filter(f, stages)
-
-_assimilates
-
-lifecycle
