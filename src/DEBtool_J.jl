@@ -31,13 +31,14 @@ export AbstractForcing, LinearSeries, Seasonal
 export AtTemperature, AtFood, WithShapeCoefficient, TimeOffset, Weighted
 export EstimationData, Univariate, Multivariate, Time, TimeSince, Temperature, Length, FunctionalResponse, Food, DryWeight, WetWeight, OxygenConsumption, GonadoSomaticIndex, ReproductionRate, CumulativeReproduction, Duration, Period, After, Change
 export AbstractEnvironment, Environment, ConstantEnvironment
-export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
+export Isomorph, V1Morph, NoGrowth, Accelerated, Feeding, NoFeeding, Aging, NoAging, Maturing, Reproducing, BufferDensity, MaximumBufferFraction
 export Consistent, MatlabCompatible, DevelopmentDelay, NoDevelopmentDelay
 export std_animal, stf_animal, stx_animal, ssj_animal, sbp_animal,
     abj_animal, abp_animal, asj_animal, 
     hep_animal, hex_animal, hax_animal
 
-export estimate, simulate, Unreachable
+export estimate, simulate, mean_life_span, Unreachable
+export AbstractDeath, SurvivalLevel, MedianLifeSpan, NoDeath
 
 export defaultpseudodata, defaultweights, defaultchemistry, default_d_V
 

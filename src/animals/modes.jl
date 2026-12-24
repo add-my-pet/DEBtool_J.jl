@@ -55,24 +55,58 @@ development_delay(::NoDevelopmentDelay, par) = zero(par.k_M^-1)
 development_delay(::DevelopmentDelay, par) = par.t_0
 
 """
+    AbstractDeath
+
+Abstract supertype for when death ends a simulation, given survival `S`.
+
+A new rule defines `death_callback(::Unscaled, rule, died, template)`.
+Estimation predicts the mean life span whatever the rule.
+"""
+abstract type AbstractDeath end
+"""
+    SurvivalLevel(survival) <: AbstractDeath
+
+Death when survival falls to `survival`.
+"""
+struct SurvivalLevel{S<:Real} <: AbstractDeath
+    survival::S
+end
+"""
+    MedianLifeSpan()
+
+Death when survival falls to 0.5, as in NicheMapR. The default.
+"""
+MedianLifeSpan() = SurvivalLevel(0.5)
+"""
+    NoDeath() <: AbstractDeath
+
+No death: the simulation runs to the end of its time span, with survival `S` in the state.
+See [`mean_life_span`](@ref).
+"""
+struct NoDeath <: AbstractDeath end
+
+"""
     DEBAnimal
 
 Animal object specifies lifestages, temperature response,
 reproduction and other animal traits and structure.
 
 Model behavior follows from the structure of the `lifecycle`.
+`death` is the [`AbstractDeath`](@ref) rule that ends a simulation.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay,D<:AbstractDeath} <: AbstractDEBAnimal
     lifecycle::L
     temperatureresponse::TR = ArrheniusResponse()
     convention::C = Consistent()
     developmentdelay::DD = NoDevelopmentDelay()
+    death::D = MedianLifeSpan()
     # structures::M
     # reserves::E
     # chemicalcomposition::CC
 end
 
 lifecycle(model::DEBAnimal) = model.lifecycle
+death_rule(model::DEBAnimal) = model.death
 convention(model::DEBAnimal) = model.convention
 development_delay(model::DEBAnimal, par) = development_delay(model.developmentdelay, par)
 transitions(model::DEBAnimal) = transitions(lifecycle(model))
@@ -152,7 +186,8 @@ asj_animal(;
     ),
     kw...
 ) = DEBAnimal(; lifecycle, kw...)
-# Insects: the imago does not grow or feed, and reproduces from the buffer
+# Insects: the imago does not grow or feed, and reproduces from the buffer.
+# With a pupa, the larval instars do not age, so the imago starts afresh.
 hep_animal(;
     lifecycle=LifeCycle(
         Fertilization() => Embryo(),
@@ -165,8 +200,8 @@ hep_animal(;
 hax_animal(;
     lifecycle=LifeCycle(
         Fertilization() => Embryo(),
-        Birth() => Instar{1,V1Morph,Maturing}(),
-        Puberty() => Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity}}(),
+        Birth() => Instar{1,V1Morph,Maturing,NoAging}(),
+        Puberty() => Instar{2,Accelerated{Isomorph},Reproducing{BufferDensity},NoAging}(),
         Pupation() => Pupa{Accelerated{Isomorph}}(),
         Emergence() => Imago{Accelerated{NoGrowth},NoFeeding}(),
     ),
@@ -178,9 +213,9 @@ hex_animal(N::Int; kw...) = hex_animal(Val{N}(); kw...)
 hex_animal(::Val{N};
     lifecycle=LifeCycle(
         Fertilization() => Embryo(),
-        Birth() => Instar{1,V1Morph,Reproducing{MaximumBufferFraction}}(),
+        Birth() => Instar{1,V1Morph,Reproducing{MaximumBufferFraction},NoAging}(),
         ntuple(Val{N-1}()) do n
-            Moult{n}() => Instar{n+1,V1Morph,Reproducing{MaximumBufferFraction}}()
+            Moult{n}() => Instar{n+1,V1Morph,Reproducing{MaximumBufferFraction},NoAging}()
         end...,
         Pupation() => Pupa{Accelerated{Isomorph}}(),
         Emergence() => Imago{Accelerated{NoGrowth},NoFeeding}(),
