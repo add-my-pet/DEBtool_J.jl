@@ -20,6 +20,9 @@ initialise_state(::AbstractEnvironment, simulator, ::MetabolismBehaviorEnvironme
 # - `E_H`: J, cumulated energy invested into maturity
 # - `E_R`: J, reproduction buffer
 # - `s_M`: -, acceleration factor, multiplies {p_Am} and v
+# - `q`: 1/d^2, aging acceleration
+# - `h_A`: 1/d, hazard rate due to aging
+# - `S`: -, survival probability
 
 # Integrate environment, behavior and metabolism
 function rates(s::AbstractScaling, state, stage::AbstractLifeStage, t)
@@ -74,7 +77,8 @@ function rates(::Unscaled, state, stage::AbstractLifeStage, me, t)
     # Maturity is fixed while reproducing, but is still maintained
     dE_H = to_maturity(stage, (1 - κ) * pC - kT_J * E_H) # J/d, change in maturity
     dE_R = to_reproduction(stage, (1 - κ) * pC - kT_J * E_H) # J/d, change in reproduction buffer
-    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M)
+    return (; E=dE, L=dL, E_H=dE_H, E_R=dE_R, s_M=ds_M,
+        aging_rates(aging(stage), state, pC, r, TC, par)...)
 end
 # A foetus grows with reserve density held at its maximum by the mother
 function rates(::Unscaled, state, stage::Foetus, me, t)
@@ -89,7 +93,34 @@ function rates(::Unscaled, state, stage::Foetus, me, t)
     dE = 3 * E_m * L^2 * dL # J/d, change in reserve
     pC = (pT_M * L^3 + 3 * E_G * L^2 * dL) / κ # J/d, mobilized energy flux
     dE_H = (1 - κ) * pC - kT_J * E_H # J/d, change in maturity
-    return (; E=dE, L=dL, E_H=dE_H, E_R=zero(dE), s_M=zero(dL / L))
+    return (; E=dE, L=dL, E_H=dE_H, E_R=zero(dE), s_M=zero(dL / L),
+        aging_rates(aging(stage), state, pC, 3 * dL / L, TC, par)...)
+end
+
+"""
+    aging_rates(aging, state, p_C, r, TC, par)
+
+Rates of aging acceleration `q`, hazard rate `h_A` and survival `S`
+(DEB3 eq. 6.2), at temperature correction `TC`:
+
+    dq/dt   = (q (L/L_m)^3 s_G + h_a TC^2) e (s_M v/L - r) - r q
+    dh_A/dt = q - r h_A
+    dS/dt   = -h_A S
+
+where `e (s_M v/L - r)` is `p_C / ([E_m] L^3)`. All are zero in stages with `NoAging`.
+"""
+function aging_rates(::Aging, state, p_C, r, TC, par)
+    (; s_G, h_a, E_m, L_m) = par
+    (; L, q, h_A, S) = state
+    specific_mobilisation = p_C / (E_m * L^3) # 1/d, e (s_M v/L - r)
+    dq = (q * (L / L_m)^3 * s_G + h_a * TC^2) * specific_mobilisation - r * q
+    dh_A = q - r * h_A
+    dS = -h_A * S
+    return (; q=dq, h_A=dh_A, S=dS)
+end
+function aging_rates(::NoAging, state, p_C, r, TC, par)
+    rate = oneunit(par.k_J)
+    return (; q=zero(state.q) * rate, h_A=zero(state.h_A) * rate, S=zero(state.S) * rate)
 end
 
 # Callbacks for environment, behavior and metabolism are combined
@@ -111,5 +142,20 @@ function end_callback(s::AbstractScaling, stage, tr::AbstractTransition, par, tr
     end
     return ContinuousCallback(event, terminate!)
 end
-# Nothing ends the last stage, the mean life span is computed in closed form
+# Only death ends the last stage
 end_callback(::AbstractScaling, stage, tr::Death, par, trans, start, template) = CallbackSet()
+
+"""
+    death_callback(scaling, rule::AbstractDeath, died, template)
+
+The callback that ends a simulation at death in any stage, by `rule`,
+and sets `died[]`. The scaled ODE has no survival.
+"""
+death_callback(::Scaled, rule::AbstractDeath, died, template) = CallbackSet()
+death_callback(::Unscaled, ::NoDeath, died, template) = CallbackSet()
+function death_callback(::Unscaled, rule::SurvivalLevel, died, template)
+    event = CallbackReconstructor(template) do u, t, i
+        u.metabolism.S - rule.survival
+    end
+    return ContinuousCallback(event, i -> (died[] = true; terminate!(i)))
+end

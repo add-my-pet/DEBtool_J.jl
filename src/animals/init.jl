@@ -29,13 +29,14 @@ function initial_state(::Scaled, ::Foetus, simulator, o, pars)
     l = FERTILISATION_SCALED_LENGTH
     return (v_H=1e-20, u_E=l^3 / pars.g, l, s_M=1.0, v_R=0.0)
 end
-# The unscaled state, from the scaled state. Maturity and the buffer start at zero.
+# The unscaled state, from the scaled state. Maturity, the buffer and aging start at zero.
 initial_state(::Unscaled, stage, simulator, o, par) =
     _unscaled_initial_state(initial_state(Scaled(), stage, simulator, o, par), par)
 function _unscaled_initial_state(s::NamedTuple, par)
-    (; g, E_m, L_m) = par
+    (; g, E_m, L_m, k_J) = par
     E = s.u_E * g * E_m * L_m^3 # J, reserve
-    return (; E, L=s.l * L_m, E_H=0.0u"J", E_R=0.0u"J", s_M=s.s_M)
+    rate = oneunit(k_J)
+    return (; E, L=s.l * L_m, E_H=0.0u"J", E_R=0.0u"J", s_M=s.s_M, q=zero(rate^2), h_A=zero(rate), S=1.0)
 end
 _unscaled_initial_state(u::Unreachable, par) = u
 

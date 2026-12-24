@@ -47,6 +47,26 @@ Specifies that an `AbstractLifeStage` does not feed.
 struct NoFeeding <: AbstractFeeding end
 
 """
+    AbstractAging
+
+Abstract supertype for whether a life stage ages.
+"""
+abstract type AbstractAging end
+"""
+    Aging <: AbstractAging
+
+Specifies that an `AbstractLifeStage` ages, the default after birth.
+"""
+struct Aging <: AbstractAging end
+"""
+    NoAging <: AbstractAging
+
+Specifies that an `AbstractLifeStage` does not age, as before birth and in a `Pupa`,
+whose structure restarts from almost nothing.
+"""
+struct NoAging <: AbstractAging end
+
+"""
     AbstractAllocation
 
 Abstract supertype for the allocation of the `1 - κ` fraction of mobilized reserve.
@@ -249,18 +269,22 @@ started by `Onset{Shrinking}()` at maturity level `E_Hs`.
 """
 struct Shrinking end
 """
-    Instar{N,Morph,Allocation} <: AbstractLifeStageFeeding
+    Instar{N,Morph,Allocation,Aging} <: AbstractLifeStageFeeding
     Instar{N,Morph,Allocation}([val])
+    Instar{N,Morph,Allocation,Aging}([val])
 
 A numbered lifestage for insect instars.
 `Allocation` is `Maturing` or `Reproducing`, and has no default.
+`Aging` is `Aging` by default, or `NoAging` for the larval instars of
+insects with a pupa, so that the imago starts afresh (Llandres et al. 2015).
 """
-struct Instar{N,M,A<:AbstractAllocation,T} <: AbstractLifeStageFeeding{M,T}
+struct Instar{N,M,A<:AbstractAllocation,G<:AbstractAging,T} <: AbstractLifeStageFeeding{M,T}
     val::T
 end
-Instar{N,M,A}(val::T=nothing) where {N,M,A,T} = Instar{N,M,A,T}(val)
+Instar{N,M,A}(val::T=nothing) where {N,M,A,T} = Instar{N,M,A,Aging,T}(val)
+Instar{N,M,A,G}(val::T=nothing) where {N,M,A,G<:AbstractAging,T} = Instar{N,M,A,G,T}(val)
 
-ConstructionBase.constructorof(::Type{<:Instar{N,M,A}}) where {N,M,A} = Instar{N,M,A}
+ConstructionBase.constructorof(::Type{<:Instar{N,M,A,G}}) where {N,M,A,G} = Instar{N,M,A,G}
 
 """
     allocation(stage::AbstractLifeStage)
@@ -271,6 +295,16 @@ Where the `1 - κ` fraction of mobilized reserve goes in a life stage:
 allocation(::AbstractLifeStage) = Maturing()
 allocation(::Union{Adult,Imago}) = Reproducing()
 allocation(::Instar{<:Any,<:Any,A}) where A = A()
+
+"""
+    aging(stage::AbstractLifeStage)
+
+Whether a life stage ages: `Aging()` or `NoAging()`. Stages before birth and the
+`Pupa` do not; an `Instar` may be either.
+"""
+aging(::AbstractLifeStage) = Aging()
+aging(::Union{AbstractEmbryo,Foetus,Pupa}) = NoAging()
+aging(::Instar{<:Any,<:Any,<:Any,G}) where G = G()
 
 # TODO put this in a better place
 struct Gestation{T}
@@ -422,8 +456,10 @@ Ultimate() = Ultimate(nothing)
 
     Death([val])
 
-Death ends the last life stage of every lifecycle, at the mean life span.
-It is not declared in the `LifeCycle`.
+Death ends the last life stage of every lifecycle. It is not declared in the `LifeCycle`.
+
+Estimation predicts the mean life span. A simulation ends in whichever stage the
+animal's [`AbstractDeath`](@ref) rule says.
 """
 struct Death{T} <: AbstractTransition{T}
     val::T
