@@ -1,7 +1,7 @@
 """
     simulate(s::Simulator mbe::MetabolismBehaviorEnvironment)
 
-Simulates lifecycle trajectory, returning an OrdinaryDiffEQ.jl output.
+Simulates lifecycle trajectory, returning a [`DEBSolution`](@ref).
 
 # Arguments
 
@@ -27,9 +27,136 @@ function simulate(s::Simulator, mbe::MetabolismBehaviorEnvironment)
     return _simulate_life(s, mbe, lc, ends, initialise_state(s, mbe))
 end
 function _simulate_life(s, mbe, lc, ends, state)
-    start = rebuild(first(transitions(lc)), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
-    (; sols) = simulate(s, Unscaled(), mbe, Transitions((start,)), state, first(s.tspan), map(Pair, values(lifestages(lc)), ends))
-    return combine_sols!(sols...)
+    start = rebuild(first(values(transitions(lc))), stage_start(Unscaled(), state.metabolism, first(s.tspan)))
+    stages = values(lifestages(lc))
+    (; sols, states, reconstructor) = simulate(s, Unscaled(), mbe, Transitions((start,)), state, first(s.tspan), map(Pair, stages, ends))
+    return DEBSolution(_stage_solutions(stages, ends, sols, states, reconstructor, mbe))
+end
+_stage_solutions(stages, ends, sols::Tuple{}, states, reconstructor, mbe) = ()
+_stage_solutions(stages, ends, sols, states, reconstructor, mbe) =
+    (StageSolution(first(stages), first(ends), first(sols), first(states), reconstructor, mbe),
+     _stage_solutions(Base.tail(stages), Base.tail(ends), Base.tail(sols), Base.tail(states), reconstructor, mbe)...)
+
+"""
+    StageSolution
+
+The simulation of one life stage: the stage, the transition that ends it, its
+OrdinaryDiffEq.jl solution, and its states with units at the solver's times.
+
+Calling it at a time in the stage returns the state as a nested `NamedTuple`
+with units; [`outputs`](@ref) gives the fluxes. Both are type stable, as the
+stage type is known.
+
+```julia
+juvenile = result[Juvenile]
+juvenile(100.0)                   # (; metabolism=(; E, L, E_H, E_R, s_M), behavior, environment)
+juvenile(100.0u"d").metabolism.L  # times may also have units
+outputs(juvenile, 100.0)
+```
+
+# Fields
+
+- `stage`: the life stage.
+- `ending`: the transition that ends the stage, or `Death` for the last.
+- `solution`: the OrdinaryDiffEq.jl solution, without units.
+- `states`: the states with units at the solver's times.
+- `reconstructor`: a `StateReconstructor` holding the unitful state template.
+- `mbe`: the `MetabolismBehaviorEnvironment`, with all compound parameters.
+"""
+struct StageSolution{S<:AbstractLifeStage,E,O,SA,R<:StateReconstructor,M}
+    stage::S
+    ending::E
+    solution::O
+    states::SA
+    reconstructor::R
+    mbe::M
+end
+
+function (s::StageSolution)(t::Number)
+    t = _strip_time(s, t)
+    first(s.solution.t) <= t <= last(s.solution.t) || throw(DomainError(t, "outside the $(nameof(typeof(s.stage))) stage"))
+    return to_obj(s.reconstructor, s.solution(t))
+end
+reached(s::StageSolution) = s.solution.retcode == SciMLBase.ReturnCode.Terminated
+
+"""
+    DEBSolution
+
+The result of [`simulate`](@ref): a [`StageSolution`](@ref) for each life stage
+simulated, in order.
+
+```julia
+result = simulate(Simulator(; tspan=(0.0, 3000.0)), mbe)
+result[Juvenile]           # the juvenile StageSolution
+result(0.0:1.0:3000.0)     # a `Vector` of states, each from the stage it falls in
+outputs(result, 0.0:1.0:3000.0)
+```
+
+A time at a transition belongs to the stage that the transition ends.
+
+# Functions
+
+- [`times`](@ref)`(result)`: the times chosen by the solver, with units.
+- [`states`](@ref)`(result)`: the states at those times, with units.
+- [`transition_times`](@ref)`(result)`: the transitions reached, with their times.
+"""
+struct DEBSolution{SS<:Tuple{Vararg{StageSolution}}}
+    stages::SS
+end
+
+Base.getindex(result::DEBSolution, ::Type{S}) where {S} = _stage_of(S, result.stages...)
+_stage_of(::Type{S}, s::StageSolution, rest...) where {S} = s.stage isa S ? s : _stage_of(S, rest...)
+_stage_of(::Type{S}) where {S} = throw(ArgumentError("no $S stage was simulated"))
+
+time_units(x::Union{StageSolution,DEBSolution}) = _reconstructor(x).time_units
+_reconstructor(s::StageSolution) = s.reconstructor
+_reconstructor(result::DEBSolution) = first(result.stages).reconstructor
+_strip_time(x, t::Number) = t
+_strip_time(x, t::Unitful.Time) = ustrip(time_units(x), t)
+
+(result::DEBSolution)(ts::AbstractVector) = _by_stage((s, ts) -> map(s, ts), result, ts)
+
+# Each stage evaluates the times within it, with its own stage type
+function _by_stage(f, result::DEBSolution, ts)
+    ts = map(t -> _strip_time(result, t), ts)
+    start = first(first(result.stages).solution.t)
+    stop = last(last(result.stages).solution.t)
+    issorted(ts) || throw(ArgumentError("times must be in increasing order"))
+    all(t -> start <= t <= stop, ts) || throw(DomainError(ts, "outside the simulated time span"))
+    return vcat(map(s -> f(s, filter(t -> _within(s, t, start), ts)), result.stages)...)
+end
+_within(s::StageSolution, t, start) = (first(s.solution.t) < t || t == start) && t <= last(s.solution.t)
+
+"""
+    times(result::DEBSolution)
+
+The times chosen by the solver, with units, for all stages in order.
+Times at transitions appear twice: at the end of one stage and the start of the next.
+"""
+times(result::DEBSolution) = reduce(vcat, map(s -> s.solution.t, collect(result.stages))) .* time_units(result)
+
+"""
+    states(result::DEBSolution)
+
+The states at [`times`](@ref)`(result)`, with units.
+"""
+states(result::DEBSolution) = reduce(vcat, map(s -> s.states, collect(result.stages)))
+
+"""
+    transition_times(result::DEBSolution)
+
+The transitions reached during the simulation, as `transition => time` pairs.
+"""
+transition_times(result::DEBSolution) =
+    [s.ending => last(s.solution.t) * time_units(result) for s in result.stages if reached(s)]
+
+function Base.show(io::IO, ::MIME"text/plain", result::DEBSolution)
+    println(io, "DEBSolution")
+    for s in result.stages
+        print(io, "  ", nameof(typeof(s.stage)), " (", nameof(typeof(morph(s.stage))), "): ",
+            first(s.solution.t) * time_units(s), " to ", last(s.solution.t) * time_units(s))
+        println(io, reached(s) ? ", ending at $(nameof(typeof(s.ending)))" : "")
+    end
 end
 # An egg that never reaches birth is not simulated
 _simulate_life(s, mbe, lc, ends, u::Unreachable) = u
@@ -40,9 +167,9 @@ _simulate_life(s, mbe, lc, ends, u::Unreachable) = u
 function simulate(s::Simulator, scaling::AbstractScaling, mbe, trans::Transitions, state, t, stages::Tuple; callback=CallbackSet(), kw...)
     sr = StateReconstructor((state, stage, t) -> rates(scaling, state, stage, t), state, time_units(scaling))
     (; sols, transition) = _simulate_stages(s, scaling, sr, mbe, t, state, trans, (), stages...; callback, kw...)
-    # The metabolism state at each saved time of each stage
-    states = map(sol -> map(u -> to_obj(sr, u).metabolism, sol.u), sols)
-    return (; sols, states, transition)
+    # The state at each saved time of each stage
+    states = map(sol -> map(u -> to_obj(sr, u), sol.u), sols)
+    return (; sols, states, transition, reconstructor=sr)
 end
 time_units(::Scaled) = nothing
 time_units(::Unscaled) = u"d"

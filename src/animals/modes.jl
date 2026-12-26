@@ -27,6 +27,7 @@ struct Consistent <: AbstractConvention end
 Reproduce MATLAB DEBtool add-my-pet predictions, including its inconsistencies:
 - male scaled maturities use the female `{p_Am}`.
 - males diverging at a shared transition start at the female scaled state, not rescaled to male `z`.
+- element molar masses are rounded to integers (C 12, H 1, O 16, N 14 g/mol).
 """
 struct MatlabCompatible <: AbstractConvention end
 
