@@ -42,6 +42,17 @@ maturity_parameter(::Puberty) = :E_Hp
 maturity_parameter(::Emergence) = :E_He
 # Transitions not at a maturity threshold, e.g. Death
 maturity_parameter(::AbstractTransition) = nothing
+# Male thresholds, used where males have their own
+maturity_parameter(::Male{<:Hatch}) = :E_Hhm
+maturity_parameter(::Male{<:Birth}) = :E_Hbm
+maturity_parameter(::Male{<:Onset{V1Morph}}) = :E_Hsm
+maturity_parameter(::Male{<:Onset{Shrinking}}) = :E_Hsm
+maturity_parameter(::Male{<:Settlement}) = :E_Hsm
+maturity_parameter(::Male{<:Weaning}) = :E_Hxm
+maturity_parameter(::Male{<:Metamorphosis{MaturityLevel}}) = :E_Hjm
+maturity_parameter(::Male{<:Puberty}) = :E_Hpm
+maturity_parameter(::Male{<:Emergence}) = :E_Hem
+maturity_parameter(::Male) = nothing
 maturity_threshold(::Unscaled, tr, par) = getproperty(par, maturity_parameter(tr))
 maturity_threshold(::Scaled, tr, par) = scaled_maturity(maturity_threshold(Unscaled(), tr, par), par)
 
