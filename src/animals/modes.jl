@@ -62,9 +62,9 @@ reproduction and other animal traits and structure.
 
 Model behavior follows from the structure of the `lifecycle`.
 """
-@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTemperatureResponse,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
+@kwdef struct DEBAnimal{L<:AbstractLifeSequence,TR<:AbstractTPCModel,C<:AbstractConvention,DD<:AbstractDevelopmentDelay} <: AbstractDEBAnimal
     lifecycle::L
-    temperatureresponse::TR = ArrheniusResponse()
+    temperatureresponse::Type{TR} = ArrheniusModel
     convention::C = Consistent()
     developmentdelay::DD = NoDevelopmentDelay()
     # structures::M

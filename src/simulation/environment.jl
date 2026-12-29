@@ -50,7 +50,7 @@ from the environmental data using the `interpolation` method.
 - `temperatures`: temperatures for each time in `times`.
 - `food`: functional responses for each time in `times`.
 - `interpolation`: a DataInterpolations.jl `AbstractInterpolation`.
-- `temperatureresponse`: a parametrized `AbstractTemperatureResponse` object.
+- `temperatureresponse`: a ThermalPhysiology.jl temperature model, e.g. from [`temperature_model`](@ref).
 """
 struct Environment{Ti,Te,TC,FR,I<:NamedTuple} <: AbstractEnvironment
     time::Ti
@@ -104,7 +104,7 @@ from the environmental data using the `interpolation` method.
 - `temperatures`: temperatures for each time in `times`.
 - `food`: functional responses for each time in `times`.
 - `interpolation`: a DataInterpolations.jl `AbstractInterpolation`.
-- `temperatureresponse`: a parametrized `AbstractTemperatureResponse` object.
+- `temperatureresponse`: a ThermalPhysiology.jl temperature model, e.g. from [`temperature_model`](@ref).
 """
 # struct InteractiveEnvironment{Ti,Te,TC,FR,I<:NamedTuple}
 #     time::Ti
