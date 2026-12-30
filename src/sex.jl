@@ -9,6 +9,8 @@ abstract type Sex{T} end
 inner_val(s::Sex) = inner_val(s.val)
 rebuild_inner(s::Sex, val) = rebuild(s, rebuild_inner(s.val,  val))
 rebuild(s::Sex, val) = basetypeof(s)(val)
+# The sex of `s` without its value, e.g. `Male()` for `Male(Puberty())`
+sex_of(s::Sex) = basetypeof(s)()
 
 """
     Male <: Sex

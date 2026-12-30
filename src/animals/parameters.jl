@@ -187,17 +187,26 @@ the parameters used by estimation and simulation.
 """
 function all_parameters(model::DEBAnimal, primary_par)
     par = merge(compound_parameters(model, primary_par), primary_par)
-    return merge(par, (; male=male_parameters(convention(model), lifecycle(model), par)))
+    return merge(par, (; male=dimorphic_parameters(Male(), convention(model), lifecycle(model), par)))
 end
 
-# Male parameters are only needed for lifecycles with dimorphic transitions
-male_parameters(c::AbstractConvention, lc::LifeCycle, par) =
-    _male_parameters(c, transitions(lc), par, values(transitions(lc))...)
-_male_parameters(c, ts, par) = (;)
-_male_parameters(c, ts, par, ::Dimorphic, rest...) = male_parameters(c, ts, par)
-_male_parameters(c, ts, par, ::Any, rest...) = _male_parameters(c, ts, par, rest...)
+"""
+    sex_parameters(sex::Sex, par)
 
-function male_parameters(c::AbstractConvention, ts::Transitions, par)
+The parameters of `sex` from all parameters `par`: females have the primary and
+compound parameters, males their own in `par.male` where they differ.
+"""
+sex_parameters(::Female, par) = par
+sex_parameters(::Male, par) = merge(par, par.male)
+
+# A sex only has its own parameters in lifecycles with dimorphic transitions
+dimorphic_parameters(sex::Sex, c::AbstractConvention, lc::LifeCycle, par) =
+    _dimorphic_parameters(sex, c, transitions(lc), par, values(transitions(lc))...)
+_dimorphic_parameters(sex, c, ts, par) = (;)
+_dimorphic_parameters(sex, c, ts, par, ::Dimorphic, rest...) = dimorphic_parameters(sex, c, ts, par)
+_dimorphic_parameters(sex, c, ts, par, ::Any, rest...) = _dimorphic_parameters(sex, c, ts, par, rest...)
+
+function dimorphic_parameters(sex::Male, c::AbstractConvention, ts::Transitions, par)
     (; κ, z_m, p_M, w_E, w_V, v, E_G, k_M, y_E_V) = par
     p_Am = z_m * p_M / κ * u"cm"     # J/d.cm^2, {p_Am} spec assimilation flux
     E_m = p_Am / v                   # J/cm^3, reserve capacity [E_m]
@@ -205,21 +214,24 @@ function male_parameters(c::AbstractConvention, ts::Transitions, par)
     m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
     ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
     L_m = v / k_M / g                # cm, max struct length
-    male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), male_thresholds(ts, par))
-    return merge(male, male_maturity_scale(c, male, par), male_state_scale(c, male, par))
+    male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), maturity_thresholds(sex, ts, par))
+    return merge(male, maturity_scale(sex, c, male, par), state_scale(sex, c, male, par))
 end
-# The ratio of female to male scaled lengths, for the state where males diverge
-male_state_scale(::Consistent, male, par) = (; state_scale=par.z / male.z)
-male_state_scale(::MatlabCompatible, male, par) = (; state_scale=one(par.z / male.z))
-
-# Males mature at the female thresholds unless they have their own, e.g. `E_Hpm` for `E_Hp`
-male_thresholds(ts::Transitions, par) = merge((;), map(tr -> male_threshold(tr, par), values(ts))...)
-male_threshold(tr::Dimorphic, par) = male_threshold(maturity_parameter(tr.b.val), maturity_parameter(tr.b), par)
-# The sexes share the thresholds of monomorphic transitions
-male_threshold(tr, par) = (;)
-male_threshold(k::Symbol, km::Symbol, par) = NamedTuple{(k,)}((get(par, km, par[k]),))
-# Dimorphic transitions not at a maturity threshold
-male_threshold(k, km, par) = (;)
-male_maturity_scale(::Consistent, male, par) =
+# The ratio of female to male scaled lengths, for the state where the sexes diverge
+state_scale(::Male, ::Consistent, male, par) = (; state_scale=par.z / male.z)
+state_scale(::Male, ::MatlabCompatible, male, par) = (; state_scale=one(par.z / male.z))
+maturity_scale(::Male, ::Consistent, male, par) =
     (; maturity_scale=male.g^2 * par.k_M^3 / ((1 - par.κ) * male.p_Am * par.v^2))
-male_maturity_scale(::MatlabCompatible, male, par) = (;)
+maturity_scale(::Male, ::MatlabCompatible, male, par) = (;)
+
+# A sex matures at the female thresholds unless it has its own, e.g. `E_Hpm` for `E_Hp`
+maturity_thresholds(sex::Sex, ts::Transitions, par) =
+    merge((;), map(tr -> _maturity_threshold(sex, tr, par), values(ts))...)
+_maturity_threshold(sex::Sex, tr::Dimorphic, par) = _maturity_threshold(sex, tr[sex], par)
+_maturity_threshold(sex::Sex, tr::Sex, par) =
+    _maturity_threshold_entry(maturity_parameter(tr.val), maturity_parameter(tr), par)
+# The sexes share the thresholds of monomorphic transitions
+_maturity_threshold(sex::Sex, tr, par) = (;)
+_maturity_threshold_entry(k::Symbol, k_sex::Symbol, par) = NamedTuple{(k,)}((get(par, k_sex, par[k]),))
+# Transitions not at a maturity threshold
+_maturity_threshold_entry(k, k_sex, par) = (;)

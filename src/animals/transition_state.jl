@@ -86,32 +86,29 @@ _dimorphic(a::Unreachable, b) = a
 _dimorphic(a, b::Unreachable) = b
 _dimorphic(a::Unreachable, b::Unreachable) = a
 ###############################################################################################################
-#  Unwrap Female transitions
-compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state) =
-    _as_female(compute_transition_state(stage, sex.val, e, o, pars, ts, state))
-compute_transition_state(stage::AbstractLifeStage, sex::Female, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Female) =
-    _as_female(compute_transition_state(stage, sex.val, e, o, pars, ts, state.val))
-#  Unwrap Male transitions, and use male parameters
-function compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state)
-    male_pars = merge(pars, pars.male)
-    male_state = rescale_to_male(state, male_pars.state_scale)
-    _as_male(compute_transition_state(stage, sex.val, e, o, male_pars, ts, male_state))
+#  Unwrap the transitions of a sex, with its parameters, from a shared state rescaled to the sex
+function compute_transition_state(stage::AbstractLifeStage, sex::Sex, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state)
+    sex_pars = sex_parameters(sex, pars)
+    _as_sex(sex, compute_transition_state(stage, sex.val, e, o, sex_pars, ts, sex_state(sex, state, sex_pars)))
 end
+compute_transition_state(stage::AbstractLifeStage, sex::Sex, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Sex) =
+    _as_sex(sex, compute_transition_state(stage, sex.val, e, o, sex_parameters(sex, pars), ts, state.val))
 # A male from a shared birth starts at the rescaled female state, with reserve density
 # f z / z_m rather than f, so puberty has no closed form
 function compute_transition_state(stage::Juvenile{Isomorph,Feeding}, sex::Male{<:Puberty}, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Birth)
-    male_pars = merge(pars, pars.male)
-    male_state = rescale_to_male(state, male_pars.state_scale)
+    male_pars = sex_parameters(sex, pars)
+    male_state = sex_state(sex, state, male_pars)
     s = Scaled()
-    _as_male(merge_metrics(s, simulate_transition(e.simulator, s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
+    _as_sex(sex, merge_metrics(s, simulate_transition(e.simulator, s, stage, sex.val, o, male_pars, ts, male_state), stage, male_pars, ts))
 end
-compute_transition_state(stage::AbstractLifeStage, sex::Male, e::AbstractEstimator, o::DEBAnimal, pars, ts::Transitions, state::Male) =
-    _as_male(compute_transition_state(stage, sex.val, e, o, merge(pars, pars.male), ts, state.val))
 # The transition of a sex, an unreachable male transition is labelled as male
-_as_female(t) = Female(t)
-_as_female(u::Unreachable) = u
-_as_male(t) = Male(t)
-_as_male(u::Unreachable) = Unreachable(u.stage, Male(u.transition))
+_as_sex(sex::Sex, t) = rebuild(sex, t)
+_as_sex(::Female, u::Unreachable) = u
+_as_sex(sex::Sex, u::Unreachable) = Unreachable(u.stage, rebuild(sex, u.transition))
+
+# The shared state where the sexes diverge, for each sex
+sex_state(::Female, state, pars) = state
+sex_state(::Male, state, pars) = rescale_to_male(state, pars.state_scale)
 
 rescale_to_male(t::AbstractTransition, s) =
     rebuild(t, merge(t.val, (; state=_rescale_state(t.val.state, s))))

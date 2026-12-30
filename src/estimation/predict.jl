@@ -127,11 +127,10 @@ _stage_period(x::Duration{X}, last) where X = throw(ArgumentError("No $X stage i
 # Periods from fertilization include the delay before development starts,
 # which is not temperature corrected
 period_delay(x::Period{A}, o, par) where A = delay_since(A, o, par)
-period_delay(x::Union{Female,Male}, o, par) = period_delay(x.val, o, par)
+period_delay(x::Sex, o, par) = period_delay(x.val, o, par)
 delay_since(::Type{<:Fertilization}, o, par) = development_delay(o, par)
 delay_since(::Type{<:AbstractTransition}, o, par) = zero(oneunit(par.k_M)^-1)
-period_time(x::Female, trans, par) = period_time(x.val, trans, par, Female)
-period_time(x::Male, trans, par) = period_time(x.val, trans, par, Male)
+period_time(x::Sex, trans, par) = period_time(x.val, trans, par, basetypeof(x))
 
 # Temperature correction for data point `x`, or the default `tc`
 # Shape does not affect dynamics, only the conversion to physical length
@@ -200,14 +199,10 @@ function predict_variate(u::Multivariate{<:Temperature}, e::AbstractEstimator, o
         predict_variate(d, u.independent, e, o, pars, transition_state, TC)
     end
 end
-# Transitions are computed before the male parameters are merged
-predict_variate(dependent::Female, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
+# Transitions are computed before the parameters of the sex are applied
+predict_variate(dependent::Sex, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
     with_transitions(transition_state, e, o, pars) do trans
-        predict_variate(dependent.val, independent, e, o, pars, trans[Female()], TC)
-    end
-predict_variate(dependent::Male, independent::Data, e::AbstractEstimator, o::DEBAnimal, pars, transition_state, TC) =
-    with_transitions(transition_state, e, o, pars) do trans
-        predict_variate(dependent.val, independent, e, o, merge(pars, pars.male), trans[Male()], TC)
+        predict_variate(dependent.val, independent, e, o, sex_parameters(dependent, pars), trans[sex_of(dependent)], TC)
     end
 # von Bertalanffy growth from birth at the reference temperature growth rate r_B,
 # over the time at reference temperature
@@ -260,13 +255,13 @@ predict_growth(f::Number, dependent::WetWeight, independent::Time, e, o::DEBAnim
 predict_growth(food::AbstractForcing, dependent, independent::Time, e, o::DEBAnimal, pars, transition_state, TC) =
     predict_since(food, dependent, TimeSince{Birth}(independent.val), e, o, pars, transition_state, TC)
 
-# Sizes of each sex, males with their own parameters
-predict_length(x::Female, o::DEBAnimal, par, transitions) = predict_length(x.val, o, par, transitions[Female()])
-predict_length(x::Male, o::DEBAnimal, par, transitions) = predict_length(x.val, o, merge(par, par.male), transitions[Male()])
-predict_wetweight(x::Female, o::DEBAnimal, par, transitions) = predict_wetweight(x.val, o, par, transitions[Female()])
-predict_wetweight(x::Male, o::DEBAnimal, par, transitions) = predict_wetweight(x.val, o, merge(par, par.male), transitions[Male()])
-predict_dryweight(x::Female, o::DEBAnimal, par, transitions) = predict_dryweight(x.val, o, par, transitions[Female()])
-predict_dryweight(x::Male, o::DEBAnimal, par, transitions) = predict_dryweight(x.val, o, merge(par, par.male), transitions[Male()])
+# Sizes of each sex, with the parameters of the sex
+predict_length(x::Sex, o::DEBAnimal, par, transitions) =
+    predict_length(x.val, o, sex_parameters(x, par), transitions[sex_of(x)])
+predict_wetweight(x::Sex, o::DEBAnimal, par, transitions) =
+    predict_wetweight(x.val, o, sex_parameters(x, par), transitions[sex_of(x)])
+predict_dryweight(x::Sex, o::DEBAnimal, par, transitions) =
+    predict_dryweight(x.val, o, sex_parameters(x, par), transitions[sex_of(x)])
 
 predict_wetweight(x, o::DEBAnimal, par, transitions) = transitions[x].derived.Ww
 # Data without a sex are female

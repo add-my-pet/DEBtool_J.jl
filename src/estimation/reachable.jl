@@ -30,11 +30,9 @@ check_reachable(x::WithShapeCoefficient, sex, e::AbstractEstimator, o::DEBAnimal
 # Food that varies over time starts at birth, the transitions are at the default `f`
 check_reachable(x::AtFood{<:AbstractForcing}, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
     check_reachable(x.val, sex, e, o, pars, transition_state)
-# Transitions are computed before the male parameters are merged
-check_reachable(x::Female, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    check_reachable(x.val, Female(), e, o, pars, _reached_transitions(transition_state, e, o, pars))
-check_reachable(x::Male, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
-    check_reachable(x.val, Male(), e, o, merge(pars, pars.male), _reached_transitions(transition_state, e, o, pars))
+# Transitions are computed before the parameters of the sex are applied
+check_reachable(x::Sex, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state) =
+    check_reachable(x.val, sex_of(x), e, o, sex_parameters(x, pars), _reached_transitions(transition_state, e, o, pars))
 function check_reachable(u::Univariate, sex, e::AbstractEstimator, o::DEBAnimal, pars, transition_state)
     check_reachable(u.dependent, sex, e, o, pars, transition_state)
     check_size(u.dependent, u.independent, sex, e, o, pars, transition_state)
@@ -50,10 +48,8 @@ _sex_name(::Male) = "male "
 
 # Observations from the state at a size need the organism to reach that size
 check_size(dependent, independent, sex, e, o, pars, transition_state) = nothing
-check_size(dependent::Female, independent, sex, e, o, pars, transition_state) =
-    check_size(dependent.val, independent, Female(), e, o, pars, _reached_transitions(transition_state, e, o, pars))
-check_size(dependent::Male, independent, sex, e, o, pars, transition_state) =
-    check_size(dependent.val, independent, Male(), e, o, merge(pars, pars.male), _reached_transitions(transition_state, e, o, pars))
+check_size(dependent::Sex, independent, sex, e, o, pars, transition_state) =
+    check_size(dependent.val, independent, sex_of(dependent), e, o, sex_parameters(dependent, pars), _reached_transitions(transition_state, e, o, pars))
 function check_size(
     dependent::Union{OxygenConsumption,ReproductionRate,After}, independent::Union{Length,WetWeight},
     sex, e, o::DEBAnimal, pars, transition_state
