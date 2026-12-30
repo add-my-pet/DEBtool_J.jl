@@ -15,13 +15,15 @@ using StaticArrays
 using DataInterpolations
 using ComponentArrays
 using DelimitedFiles
+using ThermalPhysiology: ThermalPhysiology, AbstractTPCModel, temperature_correction, ArrheniusModel,
+    SharpSchoolDEBLowModel, SharpSchoolDEBHighModel, SharpSchoolDEBLowHighModel
 
 import ModelParameters.ConstructionBase
 
 export Estimator, DEBNelderMead, DEBMultimodalEvolutionaryAlgorithm
 export Simulator
 export DEBAnimal
-export ArrheniusResponse, LowTorporResponse, HighTorporResponse, LowAndHighTorporResponse
+export ArrheniusModel, SharpSchoolDEBLowModel, SharpSchoolDEBHighModel, SharpSchoolDEBLowHighModel
 export LifeCycle, LifeStages, Transitions, Dimorphic
 export Fertilization, Hatch, Birth, Weaning, Puberty, Settlement, Maturity, Ultimate, Death, Moult, Pupation, Emergence, Onset, Metamorphosis
 export AbstractEmbryo, Embryo, FreeEmbryo, Foetus, Baby, Juvenile, Larva, Shrinking, MaturityLevel, FixedDuration, Adult, Instar, Pupa, Imago

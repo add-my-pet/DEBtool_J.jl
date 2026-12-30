@@ -44,7 +44,7 @@ par = (;
 )
 
 organism = abp_animal(;
-    temperatureresponse=ArrheniusResponse(),
+    temperatureresponse=ArrheniusModel,
 )
 
 (; organism, par)

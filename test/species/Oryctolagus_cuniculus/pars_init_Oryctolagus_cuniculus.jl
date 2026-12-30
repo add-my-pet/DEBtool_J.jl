@@ -30,7 +30,7 @@ par = (;
 )
 
 organism = stx_animal(;
-    temperatureresponse = ArrheniusResponse(),
+    temperatureresponse = ArrheniusModel,
     developmentdelay = DevelopmentDelay(),
 )
 

@@ -41,7 +41,7 @@ par = (;
 )
 
 organism = std_animal(;
-    temperatureresponse = ArrheniusResponse(),
+    temperatureresponse = ArrheniusModel,
     convention = MatlabCompatible(),
     lifecycle = LifeCycle(
         Fertilization() => Embryo(),

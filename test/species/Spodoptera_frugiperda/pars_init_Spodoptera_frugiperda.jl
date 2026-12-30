@@ -44,7 +44,7 @@ par = (;
 )
 
 organism = hex_animal(6;
-    temperatureresponse=LowAndHighTorporResponse(),
+    temperatureresponse=SharpSchoolDEBLowHighModel,
 )
 
 (; organism, par)

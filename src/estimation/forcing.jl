@@ -117,14 +117,14 @@ At constant food all rates have the same temperature correction, so a varying
 temperature only changes the pace of time: the state after time `t` at a varying
 temperature is the state after the [`corrected_time`](@ref) at the reference temperature.
 """
-struct VaryingTemperatureCorrection{R,P,F<:AbstractForcing}
-    response::R
+struct VaryingTemperatureCorrection{R<:AbstractTPCModel,P,F<:AbstractForcing}
+    response::Type{R}
     pars::P
     temperature::F
 end
 
-tempcorr(tr::AbstractTemperatureResponse, pars::NamedTuple, T::AbstractForcing) =
-    VaryingTemperatureCorrection(tr, pars, T)
+tempcorr(::Type{M}, pars::NamedTuple, T::AbstractForcing) where M<:AbstractTPCModel =
+    VaryingTemperatureCorrection(M, pars, T)
 
 """
     tempcorr_at(TC, t)
