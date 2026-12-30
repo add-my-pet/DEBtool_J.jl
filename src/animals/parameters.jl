@@ -214,7 +214,7 @@ function dimorphic_parameters(sex::Male, c::AbstractConvention, ts::Transitions,
     m_Em = y_E_V * E_m / E_G         # mol/mol, reserve capacity
     ω = m_Em * w_E / w_V             # -, contribution of reserve to weight
     L_m = v / k_M / g                # cm, max struct length
-    male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), sex_thresholds(sex, ts, par))
+    male = merge((; z=z_m, p_Am, E_m, g, m_Em, ω, L_m), maturity_thresholds(sex, ts, par))
     return merge(male, maturity_scale(sex, c, male, par), state_scale(sex, c, male, par))
 end
 # The ratio of female to male scaled lengths, for the state where the sexes diverge
@@ -225,12 +225,13 @@ maturity_scale(::Male, ::Consistent, male, par) =
 maturity_scale(::Male, ::MatlabCompatible, male, par) = (;)
 
 # A sex matures at the female thresholds unless it has its own, e.g. `E_Hpm` for `E_Hp`
-sex_thresholds(sex::Sex, ts::Transitions, par) =
-    merge((;), map(tr -> sex_threshold(sex, tr, par), values(ts))...)
-sex_threshold(sex::Sex, tr::Dimorphic, par) = sex_threshold(sex, tr[sex], par)
-sex_threshold(sex::Sex, tr::Sex, par) = _sex_threshold(maturity_parameter(tr.val), maturity_parameter(tr), par)
+maturity_thresholds(sex::Sex, ts::Transitions, par) =
+    merge((;), map(tr -> _maturity_threshold(sex, tr, par), values(ts))...)
+_maturity_threshold(sex::Sex, tr::Dimorphic, par) = _maturity_threshold(sex, tr[sex], par)
+_maturity_threshold(sex::Sex, tr::Sex, par) =
+    _maturity_threshold_entry(maturity_parameter(tr.val), maturity_parameter(tr), par)
 # The sexes share the thresholds of monomorphic transitions
-sex_threshold(sex::Sex, tr, par) = (;)
-_sex_threshold(k::Symbol, k_sex::Symbol, par) = NamedTuple{(k,)}((get(par, k_sex, par[k]),))
+_maturity_threshold(sex::Sex, tr, par) = (;)
+_maturity_threshold_entry(k::Symbol, k_sex::Symbol, par) = NamedTuple{(k,)}((get(par, k_sex, par[k]),))
 # Transitions not at a maturity threshold
-_sex_threshold(k, k_sex, par) = (;)
+_maturity_threshold_entry(k, k_sex, par) = (;)
